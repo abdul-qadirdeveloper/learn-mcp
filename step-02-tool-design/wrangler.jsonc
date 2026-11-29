@@ -11,9 +11,9 @@
   "kv_namespaces": [
     {
       "binding": "NOTES",
-      // Replace with the id printed by: npx wrangler kv namespace create NOTES
-      // (wrangler dev and the tests use a local copy, so they work before you do).
-      "id": "REPLACE_WITH_YOUR_NOTES_NAMESPACE_ID"
+      // The id printed by: npx wrangler kv namespace create NOTES
+      // (wrangler dev and the tests use a local copy, not this namespace).
+      "id": "d21da1e97943437f803cb00714e1f9fd"
     }
   ]
 }

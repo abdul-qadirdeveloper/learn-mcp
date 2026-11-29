@@ -1,13 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { listNotes, noteTagSchema } from "../notes/store";
+import { toolError, withErrorHandling } from "./errors";
 
 const inputSchema = z.object({
   limit: z
     .number()
-    .int()
-    .min(1)
-    .max(50)
+    .int("limit must be a whole number.")
+    .min(1, "limit must be at least 1.")
+    .max(50, "limit can be at most 50: use nextCursor to page through more notes.")
     .default(20)
     .describe("How many notes to return, from 1 to 50. Defaults to 20."),
   cursor: z
@@ -43,14 +44,31 @@ export function registerListNotes(server: McpServer, kv: KVNamespace): void {
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ limit, cursor }) => {
-      const output = await listNotes(kv, { limit, cursor });
+    withErrorHandling("list_notes", async ({ limit, cursor }: z.infer<typeof inputSchema>) => {
+      let output: Awaited<ReturnType<typeof listNotes>>;
+      try {
+        output = await listNotes(kv, { limit, cursor });
+      } catch (error) {
+        // KV rejects a cursor it didn't issue (or one that has expired). Only
+        // the cursor is at fault, so tell the model to start again without it.
+        if (cursor) {
+          return toolError("That cursor is not valid or has expired. Call list_notes again without a cursor to start from the first page.");
+        }
+        throw error; // Anything else is a storage problem: withErrorHandling reports it.
+      }
+
+      if (output.notes.length === 0) {
+        // With a cursor, an empty page means the end of the list, not "no notes at all".
+        const text = cursor ? "There are no more notes after this point." : "There are no notes yet.";
+        return { content: [{ type: "text", text }], structuredContent: output };
+      }
+
       const lines = output.notes.map((n) => `- ${n.title} [${n.tag}] (id ${n.id})`);
-      const text =
-        output.notes.length === 0
-          ? "There are no notes yet."
-          : `${output.notes.length} note(s):\n${lines.join("\n")}${output.nextCursor ? "\nMore notes exist: call list_notes again with the nextCursor." : ""}`;
-      return { content: [{ type: "text", text }], structuredContent: output };
-    },
+      const more = output.nextCursor ? "\nMore notes exist: call list_notes again with the nextCursor." : "";
+      return {
+        content: [{ type: "text", text: `${output.notes.length} note(s):\n${lines.join("\n")}${more}` }],
+        structuredContent: output,
+      };
+    }),
   );
 }

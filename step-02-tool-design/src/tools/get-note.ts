@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getNote, noteIdSchema, noteTagSchema } from "../notes/store";
+import { toolError, withErrorHandling } from "./errors";
 
 const inputSchema = z.object({ id: noteIdSchema });
 
@@ -23,19 +24,19 @@ export function registerGetNote(server: McpServer, kv: KVNamespace): void {
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ id }) => {
+    withErrorHandling("get_note", async ({ id }: z.infer<typeof inputSchema>) => {
       const note = await getNote(kv, id);
       if (!note) {
-        // Recoverable: the model can look the id up and try again.
-        return {
-          isError: true,
-          content: [{ type: "text", text: `No note has the id ${id}. Call list_notes to see the notes that exist and their ids.` }],
-        };
+        // Recoverable: the model can look the id up and try again. A note
+        // created in the last minute may also not have reached this region yet.
+        return toolError(
+          `No note has the id ${id}. Call list_notes to see the notes that exist and their ids. If the note was created less than a minute ago, it may not be visible yet: try again shortly.`,
+        );
       }
       return {
         content: [{ type: "text", text: `${note.title} [${note.tag}], ${note.createdAt}\n\n${note.body}` }],
         structuredContent: note,
       };
-    },
+    }),
   );
 }

@@ -1,6 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createServer } from "../src/server";
+import { withErrorHandling } from "../src/tools/errors";
 
 // Under the 2026-07-28 spec there is no handshake: every request carries the
 // protocol version and client capabilities in params._meta, and repeats the
@@ -106,11 +107,34 @@ describe("stateless /mcp", () => {
     expect(missing.result?.content?.[0]?.text).toContain("list_notes");
   });
 
-  it("rejects input that breaks the schema", async () => {
-    const badTag = await callTool("create_note", { title: "x", body: "y", tag: "urgent" });
-    expect(badTag.result?.isError).toBe(true);
-    const badId = await callTool("get_note", { id: "not-an-id" });
-    expect(badId.result?.isError).toBe(true);
+  it("rejects input that breaks the schema with a message the model can act on", async () => {
+    const errorText = (res: ToolResponse) => {
+      expect(res.result?.isError).toBe(true);
+      return res.result?.content?.[0]?.text ?? "";
+    };
+
+    expect(errorText(await callTool("create_note", { title: "x", body: "y", tag: "urgent" }))).toContain("follow_up");
+    expect(errorText(await callTool("create_note", { title: "   ", body: "y" }))).toContain("title is required");
+    expect(errorText(await callTool("create_note", { title: "x".repeat(121), body: "y" }))).toContain("shorten it");
+    expect(errorText(await callTool("get_note", { id: "not-an-id" }))).toContain("list_notes");
+    expect(errorText(await callTool("list_notes", { limit: 500 }))).toContain("nextCursor");
+  });
+
+  it("says nothing was deleted when the note doesn't exist", async () => {
+    const res = await callTool("delete_note", { id: "11111111-1111-1111-1111-111111111111" });
+    expect(res.result?.isError).toBe(true);
+    expect(res.result?.content?.[0]?.text).toContain("nothing was deleted");
+  });
+
+  it("turns a storage failure into a retryable error without leaking details", async () => {
+    const failing = withErrorHandling("get_note", async () => {
+      throw new Error("KV GET failed: 503 internal-detail");
+    });
+    const result = await failing({});
+    expect(result.isError).toBe(true);
+    const text = result.content[0]?.type === "text" ? result.content[0].text : "";
+    expect(text).toContain("Try the same call again");
+    expect(text).not.toContain("internal-detail");
   });
 
   it("keeps 20 concurrent create_note calls apart", async () => {

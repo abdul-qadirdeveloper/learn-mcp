@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { deleteNote, noteIdSchema } from "../notes/store";
+import { toolError, withErrorHandling } from "./errors";
 
 const inputSchema = z.object({ id: noteIdSchema });
 
@@ -21,18 +22,18 @@ export function registerDeleteNote(server: McpServer, kv: KVNamespace): void {
       // Destroys data, so hosts should ask the user first. Deleting twice changes nothing more.
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async ({ id }) => {
+    withErrorHandling("delete_note", async ({ id }: z.infer<typeof inputSchema>) => {
       const deleted = await deleteNote(kv, id);
       if (!deleted) {
-        return {
-          isError: true,
-          content: [{ type: "text", text: `No note has the id ${id}, so nothing was deleted. Call list_notes to see the notes that exist and their ids.` }],
-        };
+        // Say plainly that nothing changed, so the model doesn't tell the user it deleted something.
+        return toolError(
+          `No note has the id ${id}, so nothing was deleted. Call list_notes to see the notes that exist and their ids.`,
+        );
       }
       return {
         content: [{ type: "text", text: `Deleted note ${id}.` }],
         structuredContent: { id, deleted: true as const },
       };
-    },
+    }),
   );
 }
