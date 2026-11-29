@@ -30,7 +30,7 @@ const outputSchema = z.object({
   createdAt: z.string().describe("ISO 8601 timestamp in UTC."),
 });
 
-export function registerCreateNote(server: McpServer, kv: KVNamespace): void {
+export function registerCreateNote(server: McpServer, kv: KVNamespace, onNotesChanged: () => void): void {
   server.registerTool(
     "create_note",
     {
@@ -44,6 +44,8 @@ export function registerCreateNote(server: McpServer, kv: KVNamespace): void {
     },
     withErrorHandling("create_note", async ({ title, body, tag }: z.infer<typeof inputSchema>) => {
       const note = await createNote(kv, { title, body, tag });
+      // A new note means a new note:// resource, so tell listening clients to re-list.
+      onNotesChanged();
       const output = { id: note.id, title: note.title, tag: note.tag, createdAt: note.createdAt };
       return {
         content: [{ type: "text", text: `Saved note "${note.title}" [${note.tag}] with id ${note.id}.` }],

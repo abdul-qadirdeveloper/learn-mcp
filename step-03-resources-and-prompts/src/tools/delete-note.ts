@@ -10,7 +10,7 @@ const outputSchema = z.object({
   deleted: z.literal(true),
 });
 
-export function registerDeleteNote(server: McpServer, kv: KVNamespace): void {
+export function registerDeleteNote(server: McpServer, kv: KVNamespace, onNotesChanged: () => void): void {
   server.registerTool(
     "delete_note",
     {
@@ -30,6 +30,8 @@ export function registerDeleteNote(server: McpServer, kv: KVNamespace): void {
           `No note has the id ${id}, so nothing was deleted. Call list_notes to see the notes that exist and their ids.`,
         );
       }
+      // Only after a real delete: if nothing changed, there is nothing to announce.
+      onNotesChanged();
       return {
         content: [{ type: "text", text: `Deleted note ${id}.` }],
         structuredContent: { id, deleted: true as const },
