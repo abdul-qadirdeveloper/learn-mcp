@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { getNote, noteIdSchema, noteTagSchema } from "../notes/store";
+import { getNote, noteIdSchema, noteTagSchema, type NoteOwner } from "../notes/store";
 import { toolError, withErrorHandling } from "./errors";
 
 const inputSchema = z.object({ id: noteIdSchema });
@@ -13,7 +13,8 @@ const outputSchema = z.object({
   createdAt: z.string().describe("ISO 8601 timestamp in UTC."),
 });
 
-export function registerGetNote(server: McpServer, kv: KVNamespace): void {
+// Only finds the caller's own notes: another user's note id simply isn't found.
+export function registerGetNote(server: McpServer, kv: KVNamespace, owner: NoteOwner): void {
   server.registerTool(
     "get_note",
     {
@@ -25,7 +26,7 @@ export function registerGetNote(server: McpServer, kv: KVNamespace): void {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     withErrorHandling("get_note", async ({ id }: z.infer<typeof inputSchema>) => {
-      const note = await getNote(kv, id);
+      const note = await getNote(kv, owner, id);
       if (!note) {
         // Recoverable: the model can look the id up and try again. A note
         // created in the last minute may also not have reached this region yet.

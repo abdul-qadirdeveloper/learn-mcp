@@ -1,5 +1,5 @@
 import { ResourceNotFoundError, ResourceTemplate, type McpServer } from "@modelcontextprotocol/server";
-import { getNote, listNotes, noteIdSchema, type Note } from "../notes/store";
+import { getNote, listNotes, noteIdSchema, type Note, type NoteOwner } from "../notes/store";
 
 /**
  * Each note is also a resource at note://{id}. A resource is data the host app
@@ -19,13 +19,14 @@ function noteAsMarkdown(note: Note): string {
   return `# ${note.title}\n\nTag: ${note.tag}\nCreated: ${note.createdAt}\n\n${note.body}\n`;
 }
 
-export function registerNoteResources(server: McpServer, kv: KVNamespace): void {
+// Lists and reads only the caller's own notes, exactly like the tools.
+export function registerNoteResources(server: McpServer, kv: KVNamespace, owner: NoteOwner): void {
   server.registerResource(
     "note",
     new ResourceTemplate("note://{id}", {
       // Called by resources/list, so hosts can show the notes in a picker.
       list: async () => {
-        const { notes } = await listNotes(kv, { limit: RESOURCE_LIST_MAX });
+        const { notes } = await listNotes(kv, owner, { limit: RESOURCE_LIST_MAX });
         return {
           resources: notes.map((n) => ({
             uri: noteUri(n.id),
@@ -50,7 +51,7 @@ export function registerNoteResources(server: McpServer, kv: KVNamespace): void 
       // Never trust the URI: it comes from the client. Check it is one of our ids
       // before it gets anywhere near a KV key.
       const parsed = noteIdSchema.safeParse(typeof id === "string" ? id : "");
-      const note = parsed.success ? await getNote(kv, parsed.data) : null;
+      const note = parsed.success ? await getNote(kv, owner, parsed.data) : null;
       // The 2026-07-28 spec: a missing resource is error -32602 with the uri in
       // its data, never an empty contents array. ResourceNotFoundError does both.
       if (!note) throw new ResourceNotFoundError(uri.href);

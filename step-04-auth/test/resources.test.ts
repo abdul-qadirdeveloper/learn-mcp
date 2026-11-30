@@ -102,11 +102,12 @@ describe("list-changed notifications", () => {
   // owned by another. Check delivery by hand: open a listen stream against
   // `npm run dev` (curl or the MCP Inspector), then save a note.
   type Handler = (args: Record<string, unknown>) => Promise<{ isError?: boolean; structuredContent?: any }>; // any: test-only
-  function toolWithSpy(register: (server: McpServer, kv: KVNamespace, hook: () => void) => void) {
+  const owner = { orgId: "org1", userId: "user1" };
+  function toolWithSpy(register: (server: McpServer, kv: KVNamespace, owner: { orgId: string; userId: string }, hook: () => void) => void) {
     let handler: Handler | undefined;
     const fakeServer = { registerTool: (_n: string, _c: unknown, h: Handler) => (handler = h) } as unknown as McpServer;
     const calls = { count: 0 };
-    register(fakeServer, env.NOTES, () => calls.count++);
+    register(fakeServer, env.NOTES, owner, () => calls.count++);
     return { call: handler!, calls };
   }
 

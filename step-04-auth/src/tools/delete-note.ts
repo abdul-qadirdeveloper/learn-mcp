@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { deleteNote, noteIdSchema } from "../notes/store";
+import { deleteNote, noteIdSchema, type NoteOwner } from "../notes/store";
 import { toolError, withErrorHandling } from "./errors";
 
 const inputSchema = z.object({ id: noteIdSchema });
@@ -10,7 +10,8 @@ const outputSchema = z.object({
   deleted: z.literal(true),
 });
 
-export function registerDeleteNote(server: McpServer, kv: KVNamespace, onNotesChanged: () => void): void {
+// Can only delete the caller's own notes: the key is built from their verified IDs.
+export function registerDeleteNote(server: McpServer, kv: KVNamespace, owner: NoteOwner, onNotesChanged: () => void): void {
   server.registerTool(
     "delete_note",
     {
@@ -23,7 +24,7 @@ export function registerDeleteNote(server: McpServer, kv: KVNamespace, onNotesCh
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     withErrorHandling("delete_note", async ({ id }: z.infer<typeof inputSchema>) => {
-      const deleted = await deleteNote(kv, id);
+      const deleted = await deleteNote(kv, owner, id);
       if (!deleted) {
         // Say plainly that nothing changed, so the model doesn't tell the user it deleted something.
         return toolError(

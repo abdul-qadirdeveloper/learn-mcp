@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 
 /**
  * Signs a brand-new user in through the real OAuth flow, exactly as Claude or
@@ -12,7 +12,12 @@ const REDIRECT_URI = "http://127.0.0.1:9999/callback";
 
 export type SignedIn = { token: string; userId: string; orgId: string; email: string };
 
-export async function signIn(name = "Test User"): Promise<SignedIn> {
+/**
+ * With `joinOrgId`, the new user is also added to that company as a plain
+ * member (as an admin's invitation would), and connects to it instead of their
+ * personal company. That gives tests two people in the same company.
+ */
+export async function signIn(name = "Test User", options: { joinOrgId?: string } = {}): Promise<SignedIn> {
   const browser = new Browser();
 
   const registered = await browser.json("/api/auth/oauth2/register", {
@@ -29,8 +34,16 @@ export async function signIn(name = "Test User"): Promise<SignedIn> {
   const signUp = await browser.json("/api/auth/sign-up/email", { name, email, password: "correct-horse-battery" });
   const userId = (signUp.user as { id: string }).id;
 
-  const companies = (await browser.json("/api/auth/organization/list")) as unknown as { id: string }[];
-  const orgId = companies[0]!.id;
+  let orgId: string;
+  if (options.joinOrgId) {
+    orgId = options.joinOrgId;
+    await env.DB.prepare(`insert into "member" ("id", "organizationId", "userId", "role", "createdAt") values (?, ?, ?, 'member', ?)`)
+      .bind(crypto.randomUUID(), orgId, userId, new Date().toISOString())
+      .run();
+  } else {
+    const companies = (await browser.json("/api/auth/organization/list")) as unknown as { id: string }[];
+    orgId = companies[0]!.id;
+  }
 
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));

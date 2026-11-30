@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { listNotes, noteTagSchema } from "../notes/store";
+import { listNotes, noteTagSchema, type NoteOwner } from "../notes/store";
 import { toolError, withErrorHandling } from "./errors";
 
 const inputSchema = z.object({
@@ -33,13 +33,14 @@ const outputSchema = z.object({
   nextCursor: z.string().optional().describe("Present only when more notes exist."),
 });
 
-export function registerListNotes(server: McpServer, kv: KVNamespace): void {
+// Lists only the caller's prefix (org:<orgId>:user:<userId>:note:), so other users' notes never appear.
+export function registerListNotes(server: McpServer, kv: KVNamespace, owner: NoteOwner): void {
   server.registerTool(
     "list_notes",
     {
       title: "List notes",
       description:
-        "List the saved account notes as summaries (id, title, tag, created time), one page at a time. Use this when the user wants to see, browse or find their notes, or when you need a note's id and don't have it. It does not return note bodies: use get_note to read one note in full.",
+        "List the signed-in user's saved account notes as summaries (id, title, tag, created time), one page at a time. Use this when the user wants to see, browse or find their notes, or when you need a note's id and don't have it. It does not return note bodies: use get_note to read one note in full.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -47,7 +48,7 @@ export function registerListNotes(server: McpServer, kv: KVNamespace): void {
     withErrorHandling("list_notes", async ({ limit, cursor }: z.infer<typeof inputSchema>) => {
       let output: Awaited<ReturnType<typeof listNotes>>;
       try {
-        output = await listNotes(kv, { limit, cursor });
+        output = await listNotes(kv, owner, { limit, cursor });
       } catch (error) {
         // KV rejects a cursor it didn't issue (or one that has expired). Only
         // the cursor is at fault, so tell the model to start again without it.

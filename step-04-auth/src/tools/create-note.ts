@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { BODY_MAX, createNote, noteTagSchema, TITLE_MAX } from "../notes/store";
+import { BODY_MAX, createNote, noteTagSchema, TITLE_MAX, type NoteOwner } from "../notes/store";
 import { withErrorHandling } from "./errors";
 
 // The messages below reach the model when its input breaks a rule, so each one
@@ -30,7 +30,8 @@ const outputSchema = z.object({
   createdAt: z.string().describe("ISO 8601 timestamp in UTC."),
 });
 
-export function registerCreateNote(server: McpServer, kv: KVNamespace, onNotesChanged: () => void): void {
+// `owner` is the verified caller: the note is saved under their company and user, never anyone else's.
+export function registerCreateNote(server: McpServer, kv: KVNamespace, owner: NoteOwner, onNotesChanged: () => void): void {
   server.registerTool(
     "create_note",
     {
@@ -43,7 +44,7 @@ export function registerCreateNote(server: McpServer, kv: KVNamespace, onNotesCh
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     withErrorHandling("create_note", async ({ title, body, tag }: z.infer<typeof inputSchema>) => {
-      const note = await createNote(kv, { title, body, tag });
+      const note = await createNote(kv, owner, { title, body, tag });
       // A new note means a new note:// resource, so tell listening clients to re-list.
       onNotesChanged();
       const output = { id: note.id, title: note.title, tag: note.tag, createdAt: note.createdAt };

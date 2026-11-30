@@ -6,6 +6,7 @@ import { registerNoteResources } from "./resources/notes";
 import { registerCreateNote } from "./tools/create-note";
 import { registerDeleteNote } from "./tools/delete-note";
 import { registerGetCurrentUser } from "./tools/get-current-user";
+import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerGetNote } from "./tools/get-note";
 import { registerListNotes } from "./tools/list-notes";
 
@@ -33,13 +34,14 @@ export function createServer(caller: Caller, hooks: ServerHooks = {}): McpServer
 
   // Tools: the model decides when to call these. Read tools first, then the ones that change data.
   registerGetCurrentUser(server, caller);
-  registerListNotes(server, env.NOTES);
-  registerGetNote(server, env.NOTES);
-  registerCreateNote(server, env.NOTES, onNotesChanged);
-  registerDeleteNote(server, env.NOTES, onNotesChanged);
+  registerListCompanyMembers(server, env.DB, caller);
+  registerListNotes(server, env.NOTES, caller);
+  registerGetNote(server, env.NOTES, caller);
+  registerCreateNote(server, env.NOTES, caller, onNotesChanged);
+  registerDeleteNote(server, env.NOTES, caller, onNotesChanged);
 
   // Resources: the host app (or the user, through its menu) decides what to attach.
-  registerNoteResources(server, env.NOTES);
+  registerNoteResources(server, env.NOTES, caller);
 
   // Prompts: the user picks these from the client's menu.
   registerSummarizeNotesPrompt(server);
