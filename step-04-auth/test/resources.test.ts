@@ -1,8 +1,16 @@
 import { env, exports } from "cloudflare:workers";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { registerCreateNote } from "../src/tools/create-note";
 import { registerDeleteNote } from "../src/tools/delete-note";
+import { signIn } from "./helpers/sign-in";
+
+// From step 4 every /mcp request needs a real access token. Each test file
+// signs a fresh user in once, through the same OAuth flow Claude uses.
+let token = "";
+beforeAll(async () => {
+  ({ token } = await signIn());
+});
 
 // Same 2026-07-28 envelope as stateless.test.ts: no handshake, so every request
 // carries the protocol version and client capabilities in params._meta.
@@ -21,6 +29,7 @@ function rpcRequest(method: string, params: Record<string, unknown>, extraHeader
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
+      Authorization: `Bearer ${token}`,
       "MCP-Protocol-Version": PROTOCOL_VERSION,
       "Mcp-Method": method,
       // tools/call and prompts/get repeat params.name here, and resources/read

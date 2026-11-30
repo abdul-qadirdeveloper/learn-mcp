@@ -1,7 +1,15 @@
 import { exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { createServer } from "../src/server";
 import { withErrorHandling } from "../src/tools/errors";
+import { signIn } from "./helpers/sign-in";
+
+// From step 4 every /mcp request needs a real access token. Each test file
+// signs a fresh user in once, through the same OAuth flow Claude uses.
+let token = "";
+beforeAll(async () => {
+  ({ token } = await signIn());
+});
 
 // Under the 2026-07-28 spec there is no handshake: every request carries the
 // protocol version and client capabilities in params._meta, and repeats the
@@ -14,6 +22,7 @@ function toolRequest(id: number, name: string, args: Record<string, unknown>): R
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
+      Authorization: `Bearer ${token}`,
       "MCP-Protocol-Version": PROTOCOL_VERSION,
       "Mcp-Method": "tools/call",
       "Mcp-Name": name,
@@ -71,7 +80,8 @@ describe("stateless /mcp", () => {
   // The factory must build a new McpServer on every call, so nothing about
   // one request can be left behind for the next.
   it("builds a new McpServer for every request", () => {
-    expect(createServer()).not.toBe(createServer());
+    const caller = { userId: "u1", orgId: "o1", orgName: "Test Co", role: "member" as const };
+    expect(createServer(caller)).not.toBe(createServer(caller));
   });
 
   it("creates, reads, lists and deletes a note through KV", async () => {

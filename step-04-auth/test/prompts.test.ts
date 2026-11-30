@@ -1,5 +1,13 @@
 import { exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { signIn } from "./helpers/sign-in";
+
+// From step 4 every /mcp request needs a real access token. Each test file
+// signs a fresh user in once, through the same OAuth flow Claude uses.
+let token = "";
+beforeAll(async () => {
+  ({ token } = await signIn());
+});
 
 // The 2026-07-28 envelope: protocol version and client capabilities in
 // params._meta, and prompts/get repeats the prompt's name in the Mcp-Name header.
@@ -15,6 +23,7 @@ async function rpc(method: string, params: Record<string, unknown> = {}): Promis
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json, text/event-stream",
+        Authorization: `Bearer ${token}`,
         "MCP-Protocol-Version": PROTOCOL_VERSION,
         "Mcp-Method": method,
         ...(typeof params.name === "string" ? { "Mcp-Name": params.name } : {}),
