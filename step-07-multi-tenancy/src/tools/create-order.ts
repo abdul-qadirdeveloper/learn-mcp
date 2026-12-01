@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { Client } from "pg";
 import { z } from "zod";
-import type { Caller } from "../auth/caller";
+import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { InputProblem, withErrorHandling } from "./errors";
 
@@ -59,7 +59,7 @@ function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function registerCreateOrder(server: McpServer, databaseUrl: string, caller: Caller): void {
+export function registerCreateOrder(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
   server.registerTool(
     "create_order",
     {
@@ -80,7 +80,7 @@ export function registerCreateOrder(server: McpServer, databaseUrl: string, call
         const latestAllowed = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
         if (orderDate > latestAllowed) throw new InputProblem(`order_date ${orderDate} is in the future. Use today's date or an earlier one.`);
 
-        const order = await forTenant({ caller, databaseUrl }, (db) => insertOrder(db, caller.orgId, customer, items, orderDate));
+        const order = await forTenant({ tenant, databaseUrl }, (db) => insertOrder(db, tenant.orgId, customer, items, orderDate));
 
         const text = [
           `Created order ${order.order_number} on ${order.order_date} for ${order.customer} (${order.customer_email}), total $${order.total.toFixed(2)}:`,
@@ -88,7 +88,7 @@ export function registerCreateOrder(server: McpServer, databaseUrl: string, call
         ].join("\n");
         return { content: [{ type: "text", text }], structuredContent: order };
       },
-      { writes: true, orgId: caller.orgId },
+      { writes: true, tenant },
     ),
   );
 }
@@ -97,7 +97,7 @@ export function registerCreateOrder(server: McpServer, databaseUrl: string, call
  * Everything below runs in one forTenant transaction. Any InputProblem (or
  * other error) rolls the whole thing back, so nothing is saved unless the
  * order AND all its lines are. Row-level security also refuses (WITH CHECK)
- * any row whose org_id isn't the caller's company.
+ * any row whose org_id isn't the tenant's company.
  */
 async function insertOrder(db: Client, orgId: string, customer: string, items: Input["items"], orderDate: string): Promise<CreatedOrder> {
   // One order at a time per company, until COMMIT: two orders created at the

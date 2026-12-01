@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Caller } from "../auth/caller";
+import type { TenantContext } from "../tenant";
 
 const outputSchema = z.object({
   userId: z.string(),
@@ -12,9 +12,9 @@ const outputSchema = z.object({
 /**
  * Tells the model who is signed in, which company this connection is for, and
  * the user's role. Everything comes from the verified token and the membership
- * table (see auth/caller.ts), never from the model, so it takes no input.
+ * table (see auth/tenant.ts), never from the model, so it takes no input.
  */
-export function registerGetCurrentUser(server: McpServer, caller: Caller): void {
+export function registerGetCurrentUser(server: McpServer, tenant: TenantContext): void {
   server.registerTool(
     "get_current_user",
     {
@@ -26,9 +26,9 @@ export function registerGetCurrentUser(server: McpServer, caller: Caller): void 
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () => {
-      const result = { userId: caller.userId, companyId: caller.orgId, companyName: caller.orgName, role: caller.role };
+      const result = { userId: tenant.userId, companyId: tenant.orgId, companyName: tenant.orgName, role: tenant.role };
       return {
-        content: [{ type: "text", text: `Signed in to ${caller.orgName} as ${caller.role}.` }],
+        content: [{ type: "text", text: `Signed in to ${tenant.orgName} as ${tenant.role}.` }],
         structuredContent: result,
       };
     },

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Caller } from "../auth/caller";
+import type { TenantContext } from "../tenant";
 import { toolError, withErrorHandling } from "./errors";
 
 const inputSchema = z.object({
@@ -31,11 +31,11 @@ const outputSchema = z.object({
 });
 
 /**
- * Admin-only: who belongs to the caller's company. The company is always the
- * caller's own (from the verified token), never an argument, so even an admin
+ * Admin-only: who belongs to the tenant's company. The company is always the
+ * tenant's own (from the verified token), never an argument, so even an admin
  * can't list another company's people.
  */
-export function registerListCompanyMembers(server: McpServer, db: D1Database, caller: Caller): void {
+export function registerListCompanyMembers(server: McpServer, db: D1Database, tenant: TenantContext): void {
   server.registerTool(
     "list_company_members",
     {
@@ -47,12 +47,12 @@ export function registerListCompanyMembers(server: McpServer, db: D1Database, ca
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     withErrorHandling("list_company_members", async ({ limit, cursor }: z.infer<typeof inputSchema>) => {
-      // The role was read from the database for this request (auth/caller.ts),
+      // The role was read from the database for this request (auth/tenant.ts),
       // so a demoted admin loses access on their very next call.
-      if (caller.role !== "admin") {
+      if (tenant.role !== "admin") {
         // 403-style: a normal tool error, so the model can explain it to the user rather than retry.
         return toolError(
-          `Forbidden (403): only admins of ${caller.orgName} can list its members, and you are a member. Ask one of the company's admins if you need this list. Don't retry this call.`,
+          `Forbidden (403): only admins of ${tenant.orgName} can list its members, and you are a member. Ask one of the company's admins if you need this list. Don't retry this call.`,
         );
       }
 
@@ -66,7 +66,7 @@ export function registerListCompanyMembers(server: McpServer, db: D1Database, ca
             order by m."createdAt", m."id"
             limit ? offset ?`,
         )
-        .bind(caller.orgId, limit + 1, offset)
+        .bind(tenant.orgId, limit + 1, offset)
         .all<{ name: string; email: string; role: string; joinedAt: string | number }>();
 
       const page = results.slice(0, limit);
@@ -75,9 +75,9 @@ export function registerListCompanyMembers(server: McpServer, db: D1Database, ca
       const lines = members.map((m) => `- ${m.name} <${m.email}>, ${m.role}`);
       const more = nextCursor ? "\nMore members exist: call list_company_members again with the nextCursor." : "";
       return {
-        content: [{ type: "text", text: `${members.length} member(s) of ${caller.orgName}:\n${lines.join("\n")}${more}` }],
+        content: [{ type: "text", text: `${members.length} member(s) of ${tenant.orgName}:\n${lines.join("\n")}${more}` }],
         structuredContent: { members, ...(nextCursor ? { nextCursor } : {}) },
       };
-    }),
+    }, { tenant }),
   );
 }

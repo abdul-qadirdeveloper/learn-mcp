@@ -1,4 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import type { TenantContext } from "../tenant";
 
 /**
  * A tool error the model can act on. `isError: true` tells the model the call
@@ -19,20 +20,21 @@ export function toolError(message: string): CallToolResult {
 export function withErrorHandling<Args>(
   toolName: string,
   handler: (args: Args) => Promise<CallToolResult>,
-  options: { writes?: boolean; orgId?: string } = {},
+  options: { writes?: boolean; tenant?: TenantContext } = {},
 ): (args: Args) => Promise<CallToolResult> {
   return async (args) => {
     try {
       return await handler(args);
     } catch (error) {
-      // A problem the caller can fix (an unknown product, say): its message is meant for the model.
+      // A problem the tenant can fix (an unknown product, say): its message is meant for the model.
       if (error instanceof InputProblem) return toolError(error.message);
-      // Log who, what and how it failed, never what: no rows, SQL, messages or
-      // connection strings (book lesson 19.10). A Postgres error's message and
+      // Log who (company, user, request), which tool and how it failed, never
+      // the data: no rows, SQL, messages or connection strings (book lesson 19.10). A Postgres error's message and
       // detail can quote row values ("Key (org_id, email)=(...) already exists"),
       // so only its five-character SQLSTATE code is kept, e.g. 42501 for a
       // refused permission or 23505 for a duplicate key.
-      console.error(JSON.stringify({ event: "tool_error", tool: toolName, org_id: options.orgId, outcome: "error", code: errorCode(error) }));
+      const { tenant } = options;
+      console.error(JSON.stringify({ event: "tool_error", tool: toolName, org_id: tenant?.orgId, user_id: tenant?.userId, request_id: tenant?.requestId, outcome: "error", code: errorCode(error) }));
       return toolError(
         options.writes
           ? // A write's transaction rolls back on any error, but if the failure hit

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Caller } from "../auth/caller";
+import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { dateRange, dateRangeProblem } from "../sales/filters";
 import { toolError, withErrorHandling } from "./errors";
@@ -94,7 +94,7 @@ const TOTALS_SQL = `${LINES_CTE}
 
 type GroupRow = z.infer<typeof groupSchema> & { group_count: number };
 
-export function registerGetSalesSummary(server: McpServer, databaseUrl: string, caller: Caller): void {
+export function registerGetSalesSummary(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
   server.registerTool(
     "get_sales_summary",
     {
@@ -109,8 +109,8 @@ export function registerGetSalesSummary(server: McpServer, databaseUrl: string, 
       const rangeProblem = dateRangeProblem(from, to);
       if (rangeProblem) return toolError(rangeProblem);
 
-      const params = [caller.orgId, from ?? null, to ?? null];
-      const [rows, totals] = await forTenant({ caller, databaseUrl }, async (db) => [
+      const params = [tenant.orgId, from ?? null, to ?? null];
+      const [rows, totals] = await forTenant({ tenant, databaseUrl }, async (db) => [
         (await db.query<GroupRow>(groupsSql(group_by), [...params, limit])).rows,
         (await db.query<z.infer<typeof outputSchema>["totals"]>(TOTALS_SQL, params)).rows[0]!,
       ] as const, { readOnly: true });
@@ -124,15 +124,15 @@ export function registerGetSalesSummary(server: McpServer, databaseUrl: string, 
       const range = from || to ? ` from ${from ?? "the first order"} to ${to ?? "the latest order"}` : "";
       const text =
         totals.orders === 0
-          ? `${caller.orgName} has no sales${range}.`
+          ? `${tenant.orgName} has no sales${range}.`
           : [
-              `${caller.orgName} sales by ${group_by}${range}: ${totals.orders} orders, ${totals.units} units, $${totals.revenue.toFixed(2)} in total.`,
+              `${tenant.orgName} sales by ${group_by}${range}: ${totals.orders} orders, ${totals.units} units, $${totals.revenue.toFixed(2)} in total.`,
               ...groups.map((g) => `${g.label}${g.detail ? ` (${g.detail})` : ""}: $${g.revenue.toFixed(2)}, ${g.orders} orders, ${g.units} units`),
               groupsNotShown > 0 ? `${groupsNotShown} more ${group_by === "month" ? "earlier months" : `${group_by}s`} not shown; the totals include them.` : "",
             ]
               .filter(Boolean)
               .join("\n");
       return { content: [{ type: "text", text }], structuredContent: result };
-    }, { orgId: caller.orgId }),
+    }, { tenant }),
   );
 }

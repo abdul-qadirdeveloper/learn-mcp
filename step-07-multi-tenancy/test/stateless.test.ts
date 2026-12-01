@@ -15,8 +15,8 @@ describe("stateless /mcp", () => {
   // The factory must build a new McpServer on every call, so nothing about
   // one request can be left behind for the next.
   it("builds a new McpServer for every request", () => {
-    const caller = { userId: "u1", orgId: "o1", orgName: "Test Co", role: "member" as const };
-    expect(createServer(caller)).not.toBe(createServer(caller));
+    const tenant = { userId: "u1", orgId: "o1", orgName: "Test Co", role: "member" as const, tier: "shared" as const, requestId: "r1" };
+    expect(createServer(tenant)).not.toBe(createServer(tenant));
   });
 
   // Input validation happens before any database call, so these need no Neon.

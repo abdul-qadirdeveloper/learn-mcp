@@ -3,15 +3,15 @@ import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } fr
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { AUTH_BASE_PATH, AUTH_ISSUER, MCP_RESOURCE, getAuth } from "./auth/auth";
-import { callerFromAuthInfo, loadCaller } from "./auth/caller";
+import { resolveTenant, tenantFromAuthInfo } from "./tenant";
 import { renderAuthPage } from "./auth/pages";
 import { createServer } from "./server";
 
 // Created once, when the Worker starts. We pass a factory (not a server
 // instance), so the handler builds a fresh McpServer for every request, for
-// the caller verified on that request. Nothing about a request is ever stored
-// at module level.
-const handler = createMcpHandler((ctx) => createServer(callerFromAuthInfo(ctx.authInfo)), { route: "/mcp" });
+// the tenant context resolved on that request. Nothing about a request is
+// ever stored at module level.
+const handler = createMcpHandler((ctx) => createServer(tenantFromAuthInfo(ctx.authInfo)), { route: "/mcp" });
 
 // OAuth discovery documents. Our issuer is <origin>/api/auth, and clients look
 // for its metadata both at the root and with the issuer's path appended
@@ -84,10 +84,11 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
     return forbidden("This connection has no company. Disconnect and connect again, then choose a company.");
   }
 
-  // The role is read from the database on every request, never from the token,
-  // so a removal or demotion takes effect on the very next call.
-  const caller = await loadCaller(env.DB, userId, orgId);
-  if (!caller) {
+  // The tenant context, resolved once for this request. Membership and role are
+  // read from the database on every request, never from the token, so a
+  // removal or demotion takes effect on the very next call.
+  const tenant = await resolveTenant(env.DB, { userId, orgId }, crypto.randomUUID());
+  if (!tenant) {
     return forbidden("You are no longer a member of the company this connection is for. Ask its admin to add you again, or reconnect and choose another company.");
   }
 
@@ -97,7 +98,7 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
     scopes: typeof claims.scope === "string" ? claims.scope.split(" ") : [],
     expiresAt: claims.exp,
     resource: new URL(MCP_RESOURCE),
-    extra: { caller },
+    extra: { tenant },
   };
   // handler.fetch runs the same Host, Origin and CORS checks as handler(), and
   // hands authInfo to the server factory above.

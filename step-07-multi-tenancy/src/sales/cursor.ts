@@ -12,9 +12,12 @@
  *
  * The cursor also carries a fingerprint of the filters it was made for, so a
  * cursor from one search can't be reused with different filters (which would
- * silently skip or repeat orders). It holds no company: the company always
- * comes from the verified token, so a cursor from another company would only
- * ever page through the CALLER's own orders.
+ * silently skip or repeat orders). From step 7 those "filters" also include
+ * the company and user from the tenant context (book lesson 18.12), so a
+ * cursor made by another person or company is refused rather than reused.
+ * Only a hash of them is stored, never the ids. Even without this check a
+ * cursor couldn't leak data: the company always comes from the verified
+ * token, so a foreign cursor would only page through the caller's own orders.
  *
  * It is opaque to the model: base64url-encoded JSON it should pass back as is.
  */

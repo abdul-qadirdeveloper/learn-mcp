@@ -1,10 +1,10 @@
 import type { Client } from "pg";
-import type { Caller } from "../auth/caller";
+import type { TenantContext } from "../tenant";
 import { inTransaction, withDb } from "./client";
 
-/** What forTenant needs: the verified caller (for the company) and where the database is. */
-export type TenantContext = {
-  caller: Caller;
+/** What forTenant needs: the tenant context (for the company) and where the database is. */
+export type TenantDatabase = {
+  tenant: TenantContext;
   /** env.HYPERDRIVE.connectionString: the stockroom_app role, through Hyperdrive. */
   databaseUrl: string;
 };
@@ -21,7 +21,7 @@ export type TenantContext = {
  *
  * Row-level security (migration 0006) then shows and accepts only that
  * company's rows. Three details matter:
- *   - The company comes from ctx.caller, built from the token in index.ts,
+ *   - The company comes from ctx.tenant, resolved from the token in index.ts,
  *     never from tool input or the model.
  *   - It travels as a parameter ($1), never pasted into the SQL text.
  *   - The `true` makes the setting last for this transaction only. Hyperdrive
@@ -32,12 +32,12 @@ export type TenantContext = {
  * Read-only tools pass { readOnly: true }: Postgres then refuses any write in
  * that transaction, whatever the query says.
  */
-export function forTenant<T>(ctx: TenantContext, work: (db: Client) => Promise<T>, options: { readOnly?: boolean } = {}): Promise<T> {
+export function forTenant<T>(ctx: TenantDatabase, work: (db: Client) => Promise<T>, options: { readOnly?: boolean } = {}): Promise<T> {
   return withDb(ctx.databaseUrl, (db) =>
     inTransaction(
       db,
       async () => {
-        await db.query("select set_config('app.tenant_id', $1, true)", [ctx.caller.orgId]);
+        await db.query("select set_config('app.tenant_id', $1, true)", [ctx.tenant.orgId]);
         return work(db);
       },
       { readOnly: options.readOnly ?? false },

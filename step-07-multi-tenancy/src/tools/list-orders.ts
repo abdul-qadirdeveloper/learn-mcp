@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Caller } from "../auth/caller";
+import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { decodeCursor, encodeCursor } from "../sales/cursor";
 import { dateRange, dateRangeProblem } from "../sales/filters";
@@ -100,7 +100,7 @@ const COUNT_SQL = `
 
 type OrderRow = z.infer<typeof orderSchema>;
 
-export function registerListOrders(server: McpServer, databaseUrl: string, caller: Caller): void {
+export function registerListOrders(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
   server.registerTool(
     "list_orders",
     {
@@ -116,15 +116,16 @@ export function registerListOrders(server: McpServer, databaseUrl: string, calle
       const rangeProblem = dateRangeProblem(from, to);
       if (rangeProblem) return toolError(rangeProblem);
 
-      // The cursor must come from the same search. The page size may change.
-      const filters = { from, to, customer, product };
+      // The cursor must come from the same search, by the same person in the
+      // same company (book lesson 18.12). The page size may change.
+      const filters = { org: tenant.orgId, user: tenant.userId, from, to, customer, product };
       const position = cursor ? await decodeCursor(cursor, filters) : null;
       if (cursor && !position) {
-        return toolError("That cursor doesn't belong to this search (the filters changed, or it was altered). Call list_orders again without cursor to start from the first page.");
+        return toolError("That cursor doesn't belong to this search (the filters changed, it was made for another user or company, or it was altered). Call list_orders again without cursor to start from the first page.");
       }
 
-      const filterParams = [caller.orgId, from ?? null, to ?? null, customer ?? null, product ?? null];
-      const [rows, totalMatching] = await forTenant({ caller, databaseUrl }, async (db) => [
+      const filterParams = [tenant.orgId, from ?? null, to ?? null, customer ?? null, product ?? null];
+      const [rows, totalMatching] = await forTenant({ tenant, databaseUrl }, async (db) => [
         // One extra row tells us whether another page exists, without counting again.
         (await db.query<OrderRow>(PAGE_SQL, [...filterParams, position?.orderDate ?? null, position?.orderNumber ?? null, limit + 1])).rows,
         (await db.query<{ n: number }>(COUNT_SQL, filterParams)).rows[0]!.n,
@@ -138,11 +139,11 @@ export function registerListOrders(server: McpServer, databaseUrl: string, calle
       const result = { orders, total_matching: totalMatching, next_cursor: nextCursor };
       const header =
         orders.length === 0
-          ? `No orders in ${caller.orgName} match these filters.`
-          : `${orders.length} of ${totalMatching} matching orders in ${caller.orgName}${position ? " (continued)" : ""}, newest first:`;
+          ? `No orders in ${tenant.orgName} match these filters.`
+          : `${orders.length} of ${totalMatching} matching orders in ${tenant.orgName}${position ? " (continued)" : ""}, newest first:`;
       const lines = orders.map((o) => `${o.order_number}  ${o.order_date}  ${o.customer}  ${o.lines} line(s), ${o.units} unit(s)  $${o.total.toFixed(2)}`);
       const footer = nextCursor ? "More orders match: pass next_cursor as cursor to see the next page." : "";
       return { content: [{ type: "text", text: [header, ...lines, footer].filter(Boolean).join("\n") }], structuredContent: result };
-    }, { orgId: caller.orgId }),
+    }, { tenant }),
   );
 }

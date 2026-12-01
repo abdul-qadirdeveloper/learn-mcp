@@ -77,6 +77,11 @@ export async function signIn(name = "Test User", options: { joinOrgId?: string }
 /** Keeps the session cookie between calls, like a browser tab would. */
 class Browser {
   private cookies = new Map<string, string>();
+  // Each simulated person signs in from their own address (a TEST-NET-2 IP,
+  // RFC 5737, never routed), as real users would. Otherwise every sign-up in a
+  // test file would share one address and trip Better Auth's rate limit, which
+  // counts per IP (see auth.ts).
+  private ip = `198.51.100.${1 + Math.floor(Math.random() * 254)}`;
 
   async json(path: string, body?: unknown): Promise<Record<string, unknown>> {
     return this.send(path, body === undefined ? undefined : JSON.stringify(body), "application/json");
@@ -87,7 +92,7 @@ class Browser {
   }
 
   private async send(path: string, body: string | undefined, contentType: string): Promise<Record<string, unknown>> {
-    const headers: Record<string, string> = { origin: ORIGIN, accept: "application/json" };
+    const headers: Record<string, string> = { origin: ORIGIN, accept: "application/json", "cf-connecting-ip": this.ip };
     if (body !== undefined) headers["content-type"] = contentType;
     if (this.cookies.size) headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
     const response = await exports.default.fetch(

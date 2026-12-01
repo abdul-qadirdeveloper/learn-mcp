@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Caller } from "../auth/caller";
+import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { withErrorHandling } from "./errors";
 
@@ -9,7 +9,7 @@ type Row = Record<string, string | number | string[] | number[] | null>;
 /**
  * Each comparison asks one question twice: of the original spreadsheet
  * (staging.flat_sales, the sample data every company's demo copy came from,
- * which belongs to no company) and of the normalized tables, for the caller's
+ * which belongs to no company) and of the normalized tables, for the tenant's
  * company only. Then it lists where the two answers differ and which anomaly
  * caused it. Fixed queries only: the model picks a comparison by name.
  */
@@ -136,7 +136,7 @@ const outputSchema = z.object({
   normalized: z.array(z.record(z.string(), z.unknown())),
 });
 
-export function registerCompareDesigns(server: McpServer, databaseUrl: string, caller: Caller): void {
+export function registerCompareDesigns(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
   server.registerTool(
     "compare_designs",
     {
@@ -149,19 +149,19 @@ export function registerCompareDesigns(server: McpServer, databaseUrl: string, c
     },
     withErrorHandling("compare_designs", async ({ comparison }: z.infer<typeof inputSchema>) => {
       const spec = COMPARISONS[comparison];
-      const [spreadsheet, normalized] = await forTenant({ caller, databaseUrl }, async (db) => [
+      const [spreadsheet, normalized] = await forTenant({ tenant, databaseUrl }, async (db) => [
         (await db.query<Row>(spec.spreadsheetSql)).rows,
-        (await db.query<Row>(spec.normalizedSql, [caller.orgId])).rows,
+        (await db.query<Row>(spec.normalizedSql, [tenant.orgId])).rows,
       ] as const, { readOnly: true });
 
       const differences =
         normalized.length === 0
-          ? [`${caller.orgName} has no sales data in the normalized tables yet, so there is nothing to compare. Its owner can copy in the sample data with the seed script.`]
+          ? [`${tenant.orgName} has no sales data in the normalized tables yet, so there is nothing to compare. Its owner can copy in the sample data with the seed script.`]
           : findDifferences(comparison, spreadsheet, normalized);
 
       const result = { comparison, anomaly: spec.anomaly, differences, spreadsheet, normalized };
       const text = `${spec.summary}\n\nDifferences:\n${differences.map((d) => `- ${d}`).join("\n")}\n\nWhy: ${spec.anomaly}`;
       return { content: [{ type: "text", text }], structuredContent: result };
-    }, { orgId: caller.orgId }),
+    }, { tenant }),
   );
 }

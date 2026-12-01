@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Caller } from "../auth/caller";
+import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { withErrorHandling } from "./errors";
 
@@ -66,7 +66,7 @@ const COUNTS_SQL = `
 type ColumnRow = { table_name: string; column_name: string; data_type: string; nullable: boolean };
 type ConstraintRow = { table_name: string; kind: string; columns: string[]; ref_table: string | null; ref_columns: string[]; definition: string };
 
-export function registerDescribeSchema(server: McpServer, databaseUrl: string, caller: Caller): void {
+export function registerDescribeSchema(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
   server.registerTool(
     "describe_schema",
     {
@@ -79,10 +79,10 @@ export function registerDescribeSchema(server: McpServer, databaseUrl: string, c
     },
     withErrorHandling("describe_schema", async ({ table }: z.infer<typeof inputSchema>) => {
       const names = table ? [table] : TABLE_NAMES;
-      const [columns, constraints, counts] = await forTenant({ caller, databaseUrl }, async (db) => [
+      const [columns, constraints, counts] = await forTenant({ tenant, databaseUrl }, async (db) => [
         (await db.query<ColumnRow>(COLUMNS_SQL, [names])).rows,
         (await db.query<ConstraintRow>(CONSTRAINTS_SQL, [names.map((n) => `public.${n}`)])).rows,
-        (await db.query<{ table_name: string; n: number }>(COUNTS_SQL, [caller.orgId])).rows,
+        (await db.query<{ table_name: string; n: number }>(COUNTS_SQL, [tenant.orgId])).rows,
       ] as const, { readOnly: true });
 
       const tables = names.map((name) => {
@@ -104,13 +104,13 @@ export function registerDescribeSchema(server: McpServer, databaseUrl: string, c
       const text = tables
         .map(
           (t) =>
-            `${t.name} (${t.rowsInYourCompany} rows in ${caller.orgName}): ${t.description}\n` +
+            `${t.name} (${t.rowsInYourCompany} rows in ${tenant.orgName}): ${t.description}\n` +
             `  columns: ${t.columns.map((c) => `${c.name} ${c.type}`).join(", ")}\n` +
             `  primary key: (${t.primaryKey.join(", ")})` +
             t.foreignKeys.map((f) => `\n  foreign key: (${f.columns.join(", ")}) -> ${f.references} (${f.referencedColumns.join(", ")})`).join(""),
         )
         .join("\n");
       return { content: [{ type: "text", text }], structuredContent: { tables } };
-    }, { orgId: caller.orgId }),
+    }, { tenant }),
   );
 }

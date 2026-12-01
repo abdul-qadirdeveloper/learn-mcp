@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { Caller } from "../auth/caller";
+import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { QUESTIONS, QUESTION_NAMES } from "../sales/questions";
 import { withErrorHandling } from "./errors";
@@ -26,7 +26,7 @@ const outputSchema = z.object({
   rows: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.null()]))),
 });
 
-export function registerAnswerBusinessQuestion(server: McpServer, databaseUrl: string, caller: Caller): void {
+export function registerAnswerBusinessQuestion(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
   server.registerTool(
     "answer_business_question",
     {
@@ -40,15 +40,15 @@ export function registerAnswerBusinessQuestion(server: McpServer, databaseUrl: s
     withErrorHandling("answer_business_question", async ({ question, limit }: z.infer<typeof inputSchema>) => {
       const { summary, usesLimit, sql } = QUESTIONS[question];
       // Values travel separately from the SQL text ($1, $2), so they can never change the query.
-      const params = usesLimit ? [caller.orgId, limit] : [caller.orgId];
-      const rows = await forTenant({ caller, databaseUrl }, async (db) => (await db.query(sql, params)).rows, { readOnly: true });
+      const params = usesLimit ? [tenant.orgId, limit] : [tenant.orgId];
+      const rows = await forTenant({ tenant, databaseUrl }, async (db) => (await db.query(sql, params)).rows, { readOnly: true });
 
       const result = { question, description: summary, rows };
       const text =
         rows.length === 0
-          ? `No data for ${question} in ${caller.orgName}. If the company has no sales yet, there is nothing to report.`
+          ? `No data for ${question} in ${tenant.orgName}. If the company has no sales yet, there is nothing to report.`
           : `${summary}\n${rows.map((row) => JSON.stringify(row)).join("\n")}`;
       return { content: [{ type: "text", text }], structuredContent: result };
-    }, { orgId: caller.orgId }),
+    }, { tenant }),
   );
 }

@@ -32,10 +32,9 @@ async function readResponse(response: Response): Promise<ToolResponse> {
 
 let nextId = 1000;
 
-/** Calls one tool on /mcp as the user who owns `token`, exactly as a client would. */
-export async function callTool(token: string, name: string, args: Record<string, unknown> = {}): Promise<ToolResponse> {
-  const id = nextId++;
-  const response = await exports.default.fetch(
+/** Sends one JSON-RPC request to /mcp as the user who owns `token`, and returns the raw HTTP response. */
+export async function postMcp(token: string, method: string, params: Record<string, unknown> = {}, name?: string): Promise<Response> {
+  return exports.default.fetch(
     new Request("http://example.com/mcp", {
       method: "POST",
       headers: {
@@ -43,24 +42,31 @@ export async function callTool(token: string, name: string, args: Record<string,
         Accept: "application/json, text/event-stream",
         Authorization: `Bearer ${token}`,
         "MCP-Protocol-Version": PROTOCOL_VERSION,
-        "Mcp-Method": "tools/call",
-        "Mcp-Name": name,
+        "Mcp-Method": method,
+        ...(name ? { "Mcp-Name": name } : {}),
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
-        id,
-        method: "tools/call",
+        id: nextId++,
+        method,
         params: {
           _meta: {
             "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
             "io.modelcontextprotocol/clientCapabilities": {},
           },
-          name,
-          arguments: args,
+          ...params,
         },
       }),
     }),
   );
+}
+
+/** Reads a JSON-RPC body (plain JSON or one SSE event). Exported for tests that check status codes themselves. */
+export const readBody = readResponse;
+
+/** Calls one tool on /mcp as the user who owns `token`, exactly as a client would. */
+export async function callTool(token: string, name: string, args: Record<string, unknown> = {}): Promise<ToolResponse> {
+  const response = await postMcp(token, "tools/call", { name, arguments: args }, name);
   expect(response.status).toBe(200);
   const body = await readResponse(response);
   expect(body.error).toBeUndefined();
