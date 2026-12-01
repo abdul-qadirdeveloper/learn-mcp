@@ -22,11 +22,13 @@ const SIZE = 1024;
 const PHRASES: [RegExp, string][] = [
   [/\bpurchase orders?\b/g, "po"],
   [/\bnew (customers?|clients?|accounts?)\b|\bfirst orders?\b/g, "newcustomer"],
-  [/\bmoney back\b|\bsend (it )?back\b|\bgive (it )?back\b|\btake (it )?back\b/g, "return"],
+  [/\bmoney back\b|\b(send|give|take|bring) (it |them )?back\b|\bchanged? (their|his|her|my) mind\b/g, "return"],
   [/\bpay later\b|\bpayment terms?\b|\bnet \d+\b/g, "credit"],
   [/\bsign off\b|\bsign-off\b/g, "approval"],
   [/\bwithout (wires|cables?)\b|\bcord-?less\b/g, "wireless"],
   [/\bper ?cent\b/g, "%"],
+  [/\bon account\b|\bowe[sd]?\b/g, "credit"],
+  [/\bwrites? off\b|\bwritten off\b|\bwrite-off\b/g, "writeoff"],
 ];
 
 const SYNONYMS: Record<string, string> = {
@@ -38,7 +40,8 @@ const SYNONYMS: Record<string, string> = {
   damaged: "damaged", broken: "damaged", faulty: "damaged", defective: "damaged",
   // credit terms
   credit: "credit", terms: "credit", invoice: "invoice", invoices: "invoice", overdue: "overdue", late: "overdue", due: "due",
-  limit: "limit", limits: "limit", maximum: "limit", max: "limit", cap: "limit",
+  limit: "limit", limits: "limit", maximum: "limit", max: "limit", cap: "limit", most: "limit", biggest: "limit",
+  standard: "standard", normal: "standard", usual: "standard", regular: "standard",
   // approvals
   approve: "approval", approves: "approval", approved: "approval", approval: "approval", manager: "approval", permission: "approval", allowed: "allowed", allow: "allowed", may: "allowed", can: "allowed",
   // products
@@ -83,7 +86,8 @@ export function testEmbed(text: string): number[] {
   const tokens = testTokens(text);
   // A text of only small words still needs a direction: a zero vector has no
   // cosine distance to anything (pgvector would return NaN).
-  for (const token of tokens.length > 0 ? tokens : ["__empty__"]) {
+  // Each distinct word counts once: a rule that says "returned ... refund" isn't twice as much about returns.
+  for (const token of tokens.length > 0 ? new Set(tokens) : ["__empty__"]) {
     const h = hash(token);
     vector[h % SIZE]! += (h & 0x80000000) === 0 ? 1 : -1;
   }

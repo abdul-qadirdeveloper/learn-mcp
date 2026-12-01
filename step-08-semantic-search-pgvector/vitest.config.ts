@@ -42,6 +42,10 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: "./wrangler.jsonc" },
+      // Step 8: no remote bindings in tests. The AI binding would otherwise connect
+      // to Cloudflare (and need a sign-in, which CI has not); the tests use the
+      // test embedder (EMBEDDINGS: "test") and never call Workers AI.
+      remoteBindings: false,
       miniflare: {
         bindings: {
           TEST_MIGRATIONS: migrations,

@@ -1,18 +1,8 @@
 import type { Client } from "pg";
-import { BGE_M3, toPgVector } from "./vectors";
-import { TEST_EMBEDDER_MODEL } from "./test-embedder";
+import { THRESHOLDS } from "./thresholds";
+import { toPgVector } from "./vectors";
 
-/**
- * The lowest similarity (1 - cosine distance) a result needs to count.
- * Below it the search ABSTAINS: it says nothing fits rather than offering the
- * closest wrong rule (book lesson 19.15). Each model has its own scale, so each
- * gets its own threshold, set from the question set (npm run eval:retrieval,
- * see NOTES.md for how these were chosen).
- */
-export const THRESHOLDS: Record<string, { policy: number; product: number }> = {
-  [BGE_M3]: { policy: 0.5, product: 0.45 },
-  [TEST_EMBEDDER_MODEL]: { policy: 0.3, product: 0.25 },
-};
+export { THRESHOLDS };
 
 export function thresholdsFor(model: string): { policy: number; product: number } {
   const t = THRESHOLDS[model];

@@ -23,6 +23,8 @@
     "db:seed:production": "node scripts/seed-company.mjs --production",
     "embed": "node scripts/embed.mjs",
     "embed:production": "node scripts/embed.mjs --production",
+    "eval:retrieval": "node scripts/eval-retrieval.mjs",
+    "eval:retrieval:ci": "node scripts/eval-retrieval.mjs --model=test",
     "tenant:set-tier": "node scripts/set-tier.mjs",
     "tenant:set-tier:production": "node scripts/set-tier.mjs --production"
   },
