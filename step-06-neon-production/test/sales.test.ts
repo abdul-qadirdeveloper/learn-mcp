@@ -213,4 +213,83 @@ describe.skipIf(!url)("sales tools", () => {
     const none = await summarize(empty.token, { group_by: "customer" });
     expect(none).toEqual({ group_by: "customer", groups: [], groups_not_shown: 0, totals: { orders: 0, units: 0, revenue: 0 } });
   });
+
+  // The create_order tests come last: they add orders to the seeded company.
+  type Created = { order_number: string; order_date: string; customer: string; items: { product: string; quantity: number; unit_price: number; line_total: number }[]; total: number };
+  const createOrder = (token: string, args: Record<string, unknown>) => callTool(token, "create_order", args);
+
+  it("create_order saves an order and its lines at today's list prices", async () => {
+    const res = await createOrder(seeded.token, {
+      customer: "BUYING@harborstreetmart.example",
+      items: [
+        { product: "Barcode Scanner", quantity: 2 },
+        { product: "usb-c cable 1m", quantity: 10 },
+      ],
+    });
+    expect(res.result?.isError).toBeFalsy();
+    const order = res.result?.structuredContent as Created;
+    expect(order).toMatchObject({
+      order_number: "SO-00365",
+      order_date: new Date().toISOString().slice(0, 10),
+      customer: "Harbor Street Mart",
+      total: 323,
+    });
+    expect(order.items).toEqual([
+      { product: "Barcode Scanner", quantity: 2, unit_price: 129, line_total: 258 },
+      { product: "USB-C Cable 1m", quantity: 10, unit_price: 6.5, line_total: 65 },
+    ]);
+
+    // It is the newest order now, and list_orders sees it straight away (no cache).
+    const latest = await listOrders(seeded.token, { limit: 1 });
+    expect(latest.total_matching).toBe(365);
+    expect(latest.orders[0]).toMatchObject({ order_number: "SO-00365", lines: 2, units: 12, total: 323 });
+  });
+
+  it("create_order copies the price, so a later list price change leaves old orders alone", async () => {
+    const setPrice = (price: number) =>
+      withDb(url, (db) => db.query("update products set list_price = $2 where org_id = $1 and name = 'Barcode Scanner'", [seeded.orgId, price]));
+    await setPrice(139);
+    try {
+      const res = await createOrder(seeded.token, { customer: "Harbor Street Mart", items: [{ product: "Barcode Scanner", quantity: 1 }] });
+      expect((res.result?.structuredContent as Created).items[0]!.unit_price).toBe(139);
+      // The order from the previous test still shows what was charged then.
+      const earlier = await listOrders(seeded.token, { customer: "harbor", product: "barcode", limit: 2 });
+      expect(earlier.orders.map((o) => o.total)).toEqual([139, 323]);
+    } finally {
+      await setPrice(129);
+    }
+  });
+
+  it("create_order refuses bad input with a clear message, and saves nothing", async () => {
+    const before = (await listOrders(seeded.token, { limit: 1 })).total_matching;
+    const refusals: [Record<string, unknown>, RegExp][] = [
+      [{ customer: "harbor street mart", items: [{ product: "Flux Capacitor", quantity: 1 }, { product: "Phone Case", quantity: 1 }] }, /No product named "Flux Capacitor"/],
+      [{ customer: "nobody@example.com", items: [{ product: "Phone Case", quantity: 1 }] }, /No customer "nobody@example.com"/],
+      [{ customer: "Harbor Street Mart", items: [{ product: "Phone Case", quantity: 1 }, { product: "phone case", quantity: 2 }] }, /only once/],
+      [{ customer: "Harbor Street Mart", items: [{ product: "Phone Case", quantity: 0 }] }, /at least 1/],
+      [{ customer: "Harbor Street Mart", items: [] }, /at least one item/],
+      [{ customer: "Harbor Street Mart", items: [{ product: "Phone Case", quantity: 1 }], order_date: "2099-01-01" }, /in the future/],
+    ];
+    for (const [args, message] of refusals) {
+      const res = await createOrder(seeded.token, args);
+      expect(res.result?.isError, JSON.stringify(args)).toBe(true);
+      expect(res.result?.content?.[0]?.text).toMatch(message);
+    }
+    expect((await listOrders(seeded.token, { limit: 1 })).total_matching).toBe(before);
+  });
+
+  it("create_order gives concurrent orders different numbers", async () => {
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => createOrder(seeded.token, { customer: "Harbor Street Mart", items: [{ product: "Phone Case", quantity: 1 }] })),
+    );
+    const numbers = results.map((r) => (r.result?.structuredContent as Created).order_number);
+    expect(new Set(numbers).size).toBe(4);
+  });
+
+  it("create_order can't use another company's customers or products", async () => {
+    // The empty company has no customers, so the seeded company's customer is "not found" for it.
+    const res = await createOrder(empty.token, { customer: "Harbor Street Mart", items: [{ product: "Phone Case", quantity: 1 }] });
+    expect(res.result?.isError).toBe(true);
+    expect(res.result?.content?.[0]?.text).toContain('No customer "Harbor Street Mart" in this company');
+  });
 });

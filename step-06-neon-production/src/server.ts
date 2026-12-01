@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { Caller } from "./auth/caller";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
+import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerGetCurrentUser } from "./tools/get-current-user";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
@@ -29,7 +30,7 @@ export function createServer(caller: Caller): McpServer {
   registerGetCurrentUser(server, caller);
   registerListCompanyMembers(server, env.DB, caller);
 
-  // The sales data (Neon). These only read, and only the caller's company.
+  // The sales data (Neon), always only the caller's company.
   // Through Hyperdrive, as the stockroom_app role (see wrangler.jsonc).
   const databaseUrl = env.HYPERDRIVE.connectionString;
   registerDescribeSchema(server, databaseUrl, caller);
@@ -38,6 +39,8 @@ export function createServer(caller: Caller): McpServer {
   // Step 6: paging through orders, and summaries sized for the model's context.
   registerListOrders(server, databaseUrl, caller);
   registerGetSalesSummary(server, databaseUrl, caller);
+  // The first tool that writes: one order and its lines, in one transaction.
+  registerCreateOrder(server, databaseUrl, caller);
 
   return server;
 }

@@ -31,3 +31,23 @@ export async function withDb<T>(connectionString: string, work: (db: Client) => 
     await db.end();
   }
 }
+
+/**
+ * Runs `work` inside one transaction: every write in it is saved together at
+ * COMMIT, or none is (ROLLBACK) if anything throws, so an order can never be
+ * saved without its lines.
+ *
+ * Through Hyperdrive this is also the unit of pooling: a transaction keeps
+ * one real Postgres connection from BEGIN to COMMIT, and gives it back after.
+ */
+export async function inTransaction<T>(db: Client, work: () => Promise<T>): Promise<T> {
+  await db.query("begin");
+  try {
+    const result = await work();
+    await db.query("commit");
+    return result;
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
+}

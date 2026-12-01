@@ -19,15 +19,30 @@ export function toolError(message: string): CallToolResult {
 export function withErrorHandling<Args>(
   toolName: string,
   handler: (args: Args) => Promise<CallToolResult>,
+  options: { writes?: boolean } = {},
 ): (args: Args) => Promise<CallToolResult> {
   return async (args) => {
     try {
       return await handler(args);
     } catch (error) {
+      // A problem the caller can fix (an unknown product, say): its message is meant for the model.
+      if (error instanceof InputProblem) return toolError(error.message);
       console.error(JSON.stringify({ tool: toolName, error: String(error) }));
       return toolError(
-        `${toolName} failed because the sales database had a temporary problem. These tools only read, so nothing was changed. Try the same call again in a few seconds; if it keeps failing, tell the user the sales database is unavailable right now.`,
+        options.writes
+          ? // A write's transaction rolls back on any error, but if the failure hit
+            // during COMMIT we can't be sure, so the model checks before retrying.
+            `${toolName} failed because the sales database had a temporary problem, and most likely nothing was saved. Before trying again, check with list_orders whether it was saved, so it isn't created twice. If it keeps failing, tell the user the sales database is unavailable right now.`
+          : `${toolName} failed because the sales database had a temporary problem. This tool only reads, so nothing was changed. Try the same call again in a few seconds; if it keeps failing, tell the user the sales database is unavailable right now.`,
       );
     }
   };
 }
+
+/**
+ * Thrown inside a tool (often mid-transaction, so the transaction rolls back)
+ * when the input can't be used: an unknown customer, a product that doesn't
+ * exist. withErrorHandling turns it into a tool error with this message, which
+ * should say what was wrong and how to fix it.
+ */
+export class InputProblem extends Error {}
