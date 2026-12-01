@@ -19,7 +19,7 @@
 //
 // It also compares search by meaning, by words and both merged (hybrid) on the
 // product questions in evals/products.json; see NOTES.md for what that showed.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { splitIntoPassages } from "../src/retrieval/passages.ts";
 import { TEST_EMBEDDER_MODEL, testEmbed } from "../src/retrieval/test-embedder.ts";
@@ -60,9 +60,12 @@ const products = catalog.map(([name, description]) => ({ name, description, vect
 for (const q of productQuestions) q.vector = vectors[v++];
 
 async function embedWithWorkersAi(all) {
-  // getPlatformProxy builds every binding in wrangler.jsonc, and the Hyperdrive
-  // ones need their local connection strings from .env, even though only AI is used.
-  if (existsSync(".env")) process.loadEnvFile(".env");
+  // getPlatformProxy builds every binding in wrangler.jsonc, and refuses to
+  // build a Hyperdrive binding without a local connection string. Only AI is
+  // used here, so give them an address that is never connected to.
+  for (const binding of ["HYPERDRIVE", "HYPERDRIVE_ENTERPRISE"]) {
+    process.env[`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_${binding}`] ??= "postgresql://unused:unused@127.0.0.1:1/unused";
+  }
   const { getPlatformProxy } = await import("wrangler");
   const proxy = await getPlatformProxy();
   try {

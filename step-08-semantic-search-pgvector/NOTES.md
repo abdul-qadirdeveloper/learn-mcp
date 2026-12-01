@@ -47,3 +47,9 @@ The same plan shows the catch: the company filter is applied **after** the index
 - **Storage:** each 1,024-number embedding takes 4,100 bytes in Postgres (measured; the formula is 4 × 1,024 + 8), against about 91 bytes for the rule's text. 1,000 passages ≈ 4.1 MB of vectors, plus an HNSW index of roughly the same size again, so about 8 to 10 MB. Neon's free 0.5 GB holds tens of thousands of passages. `halfvec` would halve the vectors.
 - **Workers AI:** a rule is about 25 tokens, so 1,000 passages ≈ 25,000 tokens. bge-m3 costs $0.0118 per million input tokens, or about **$0.0003**, which is roughly 27 of the 10,000 free neurons a day (1,075 neurons per million tokens). A search embeds one question (about 20 tokens), so the free allowance covers hundreds of thousands of searches a day.
 - Re-embedding everything (a model change) costs the same again. That is why every row stores its model.
+
+## Production companies (2026-12-01)
+
+- Company 1 (connected first, in Claude): `NWjL4nEAXbbxsLNne4b0QfrpeFI4GuJW`, sample sales data plus policy set **a** (15% discount limit).
+- Company 2 (in ChatGPT): `5l2IHSOsnvpKC6Otd2XPPgYX7xm2Ea2F`, sample sales data plus policy set **b** (10%).
+- Both are on the shared tier. Loaded with `npm run db:seed:production -- <id>`, then `npm run embed:production -- <id> --policies=<a|b>`.

@@ -57,6 +57,13 @@ const vectors = useTest ? texts.map(testEmbed) : await embedWithWorkersAi(texts)
 checkVectors(vectors, texts.length, model);
 
 async function embedWithWorkersAi(all) {
+  // getPlatformProxy builds every binding in wrangler.jsonc, and refuses to
+  // build a Hyperdrive binding without a local connection string. Only AI is
+  // used here, so give any that are missing (as with --production) an address
+  // that is never connected to.
+  for (const binding of ["HYPERDRIVE", "HYPERDRIVE_ENTERPRISE"]) {
+    process.env[`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_${binding}`] ??= "postgresql://unused:unused@127.0.0.1:1/unused";
+  }
   const { getPlatformProxy } = await import("wrangler");
   const proxy = await getPlatformProxy();
   try {
