@@ -76,7 +76,9 @@ try {
   let ran = 0;
   for (const file of files) {
     const sql = readFileSync(join(MIGRATIONS_DIR, file), "utf8");
-    const checksum = createHash("sha256").update(sql).digest("hex");
+    // Hash with LF line endings, so Git turning LF into CRLF on Windows (or
+    // back) never looks like an edit to a migration that already ran.
+    const checksum = createHash("sha256").update(sql.replace(/\r\n/g, "\n")).digest("hex");
     const done = applied.get(file);
 
     if (done) {

@@ -12,7 +12,8 @@
     "auth:migrate:local": "wrangler d1 migrations apply learn-mcp-auth --local",
     "auth:migrate:remote": "wrangler d1 migrations apply learn-mcp-auth --remote",
     "db:migrate": "node scripts/migrate.mjs",
-    "db:migrate:status": "node scripts/migrate.mjs --status"
+    "db:migrate:status": "node scripts/migrate.mjs --status",
+    "db:seed": "node scripts/seed-company.mjs"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",
