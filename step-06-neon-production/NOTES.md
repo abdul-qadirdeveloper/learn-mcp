@@ -1,6 +1,8 @@
 # Step 06 notes
 
-Live `/mcp` URL: _not deployed yet (prompt 7)_
+Live `/mcp` URL: https://learn-mcp-step-06.aqma.workers.dev/mcp
+
+Deployed 2026-12-01 (version 957300bc) on the Neon `step-06` branch, through Hyperdrive config `learn-mcp-step-06` (caching off) as the `stockroom_app` role. Local development uses the `step-06-dev` branch.
 
 ## Data matrix and planted bugs (prompt 6)
 
