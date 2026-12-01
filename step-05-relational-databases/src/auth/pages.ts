@@ -35,7 +35,7 @@ function page(title: string, body: string, script: string): Response {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · Stockroom notes</title>
+<title>${title} · Stockroom sales</title>
 <style>${STYLE}</style>
 </head>
 <body>
@@ -179,7 +179,7 @@ document.getElementById("continue").addEventListener("click", async () => {
 `;
 
 const CONSENT_BODY = `
-<p><strong id="client"></strong> wants to use your Stockroom notes.</p>
+<p><strong id="client"></strong> wants to use your Stockroom sales data.</p>
 <p id="verified" hidden></p>
 <p>If you allow it, you'll be sent back to: <code id="redirect"></code></p>
 <p>It asks for: <code id="scopes"></code></p>

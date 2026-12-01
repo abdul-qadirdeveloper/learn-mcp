@@ -20,19 +20,11 @@
     // with http://localhost:8787 under `wrangler dev`.
     "BETTER_AUTH_URL": "https://learn-mcp-step-05.aqma.workers.dev"
   },
-  // The notes live in Workers KV, never in the Worker's memory: every copy of
-  // the Worker, in every region, reads and writes the same namespace.
-  // Step 04 has its own namespace, so the notes graded in steps 02 and 03 stay untouched.
-  "kv_namespaces": [
-    {
-      "binding": "NOTES",
-      // The id printed by: npx wrangler kv namespace create NOTES_STEP_04
-      // (wrangler dev and the tests use a local copy, not this namespace).
-      "id": "05fa20d0a4b6408c9c611fdf603e7c1b"
-    }
-  ],
+  // From step 5 the business data is in Neon Postgres, reached with the
+  // DATABASE_URL secret. The step 2 to 4 notes (and their NOTES KV namespace)
+  // are gone; step 04's namespace is untouched.
   // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).
-  // Business data never goes here; it moves to Neon from step 5.
+  // Business data never goes here: it is in Neon.
   "d1_databases": [
     {
       "binding": "DB",

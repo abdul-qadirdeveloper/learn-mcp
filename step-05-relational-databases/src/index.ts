@@ -11,17 +11,7 @@ import { createServer } from "./server";
 // instance), so the handler builds a fresh McpServer for every request, for
 // the caller verified on that request. Nothing about a request is ever stored
 // at module level.
-const handler = createMcpHandler(
-  (ctx) =>
-    createServer(callerFromAuthInfo(ctx.authInfo), {
-      // handler.notify publishes notifications/resources/list_changed to every
-      // client with an open subscriptions/listen stream on this handler, in this
-      // copy of the Worker. It is called long after `handler` is assigned, so
-      // referring to it inside this function is safe.
-      onNotesChanged: () => handler.notify.resourcesChanged(),
-    }),
-  { route: "/mcp" },
-);
+const handler = createMcpHandler((ctx) => createServer(callerFromAuthInfo(ctx.authInfo)), { route: "/mcp" });
 
 // OAuth discovery documents. Our issuer is <origin>/api/auth, and clients look
 // for its metadata both at the root and with the issuer's path appended

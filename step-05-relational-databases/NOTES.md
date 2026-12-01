@@ -13,6 +13,18 @@ The server now has a business database: Neon Postgres, reached from the Worker w
 | `npm run db:seed -- <company id>` | Copies the demo company's sample sales into your company. Safe to run twice |
 | `npm run auth:migrate:local` / `auth:migrate:remote` | The D1 auth migrations from step 4 (renamed from `db:migrate:*`) |
 
+## Tools
+
+The notes tools, resources and prompt from steps 2 to 4 (and the `NOTES` KV binding) are gone. `get_current_user` and `list_company_members` stay. Three new tools read the sales data, all with `readOnlyHint: true`, and all scoped to the caller's company (`org_id` from the verified token, never from the model):
+
+| Tool | What it does |
+| --- | --- |
+| `describe_schema` | The five tables' columns, primary, foreign and unique keys and checks, read from Postgres's own catalog, plus how many rows the caller's company has in each |
+| `answer_business_question` | One of ten named questions (`monthly_revenue`, `top_products`, `top_customers`, `revenue_by_category`, `revenue_by_city`, `average_order_value`, `customer_order_history`, `products_never_sold`, `price_changes`, `largest_orders`), each a fixed query in `src/sales/questions.ts` with the company as `$1` |
+| `compare_designs` | Asks one question (`customer_cities`, `product_catalog` or `revenue_by_category`) of both the spreadsheet and the normalized tables, and lists the differences and the anomaly behind them |
+
+The model never sends SQL: it picks a name from an enum, and the values travel as query parameters. `test/sales.test.ts` signs two fresh companies in, seeds one, and checks that each sees only its own rows, including when they call at the same time.
+
 ## From a spreadsheet to 3NF
 
 ### The spreadsheet (`0001_create_flat_sales.sql`)

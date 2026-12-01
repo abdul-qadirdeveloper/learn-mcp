@@ -47,7 +47,7 @@ export function getAuth() {
 
 function createAuth() {
   return betterAuth({
-    appName: "Stockroom notes",
+    appName: "Stockroom sales",
     baseURL: ORIGIN,
     basePath: AUTH_BASE_PATH,
     // Signs session cookies and the signed OAuth query. A secret: .dev.vars locally, `wrangler secret put` in production.

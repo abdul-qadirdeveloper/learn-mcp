@@ -10,8 +10,8 @@ export function toolError(message: string): CallToolResult {
 }
 
 /**
- * Wraps a tool handler so an unexpected failure (KV unavailable, a corrupt
- * value) becomes a clear, retryable tool error instead of a thrown exception.
+ * Wraps a tool handler so an unexpected failure (the database unreachable,
+ * a query timing out) becomes a clear, retryable tool error instead of a thrown exception.
  * Without this, the SDK would pass the raw exception text to the model, which
  * leaks internal details and gives it no next step. The real error goes to the
  * Worker's logs (observability is on in wrangler.jsonc) for you to debug.
@@ -26,7 +26,7 @@ export function withErrorHandling<Args>(
     } catch (error) {
       console.error(JSON.stringify({ tool: toolName, error: String(error) }));
       return toolError(
-        `${toolName} failed because the notes storage had a temporary problem. Nothing was changed by this call. Try the same call again in a few seconds; if it keeps failing, tell the user the notes service is unavailable right now.`,
+        `${toolName} failed because the sales database had a temporary problem. These tools only read, so nothing was changed. Try the same call again in a few seconds; if it keeps failing, tell the user the sales database is unavailable right now.`,
       );
     }
   };
