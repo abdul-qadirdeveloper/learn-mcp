@@ -1,4 +1,4 @@
-Live MCP server: (added after the deploy in prompt 8)
+Live MCP server: https://learn-mcp-step-08.aqma.workers.dev/mcp
 
 # Step 08 notes: search by meaning with pgvector
 
@@ -35,3 +35,15 @@ Hybrid fixed the code question ("10000mAh") but broke a need question ("keep my 
 ## CI
 
 `.github/workflows/step-08-retrieval.yml` (at the repo root) runs `npm run eval:retrieval:ci` and the embedding unit tests on every push that touches step 8. It fails when either number drops below `evals/baseline.json`.
+
+## Indexes and EXPLAIN (`npm run db:explain -- <company id>`)
+
+At 18 passages per company, Postgres does an **exact search**: it scans the company's passages and sorts them by distance (`Seq Scan` then `Sort`), even with the HNSW indexes from migration 0010 in place, because reading 18 rows is cheaper than walking a graph. With sequential scans and sorts discouraged for one transaction, the plan switches to `Index Scan using policy_passages_embedding_hnsw` with `Order By: (embedding <=> ...)`, so the index can serve the query's shape (ORDER BY the distance, with a LIMIT).
+
+The same plan shows the catch: the company filter is applied **after** the index scan (`Filter: org_id = ...`). The index starts to matter at many thousands of passages per company. When it does, a company with a small share of a big shared table can get fewer than three results, so turn on `hnsw.iterative_scan = relaxed_order` in the search transaction and rerun the question set.
+
+## Cost per thousand passages (estimate)
+
+- **Storage:** each 1,024-number embedding takes 4,100 bytes in Postgres (measured; the formula is 4 × 1,024 + 8), against about 91 bytes for the rule's text. 1,000 passages ≈ 4.1 MB of vectors, plus an HNSW index of roughly the same size again, so about 8 to 10 MB. Neon's free 0.5 GB holds tens of thousands of passages. `halfvec` would halve the vectors.
+- **Workers AI:** a rule is about 25 tokens, so 1,000 passages ≈ 25,000 tokens. bge-m3 costs $0.0118 per million input tokens, or about **$0.0003**, which is roughly 27 of the 10,000 free neurons a day (1,075 neurons per million tokens). A search embeds one question (about 20 tokens), so the free allowance covers hundreds of thousands of searches a day.
+- Re-embedding everything (a model change) costs the same again. That is why every row stores its model.
