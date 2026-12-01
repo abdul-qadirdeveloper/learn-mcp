@@ -50,6 +50,8 @@ export default defineConfig({
           BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
           TEST_OWNER_DATABASE_URL: neonReady ? ownerUrl! : "",
           TEST_ENTERPRISE_OWNER_DATABASE_URL: enterpriseReady ? enterpriseOwnerUrl! : "",
+          // Step 8: the deterministic test embedder, so tests never call Workers AI.
+          EMBEDDINGS: "test",
         },
       },
     }),

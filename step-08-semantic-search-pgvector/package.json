@@ -21,6 +21,8 @@
     "db:app-role:production": "node scripts/app-role.mjs --production",
     "db:seed": "node scripts/seed-company.mjs",
     "db:seed:production": "node scripts/seed-company.mjs --production",
+    "embed": "node scripts/embed.mjs",
+    "embed:production": "node scripts/embed.mjs --production",
     "tenant:set-tier": "node scripts/set-tier.mjs",
     "tenant:set-tier:production": "node scripts/set-tier.mjs --production"
   },
