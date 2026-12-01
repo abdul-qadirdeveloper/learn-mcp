@@ -39,7 +39,7 @@
     {
       "binding": "HYPERDRIVE",
       // The id printed by: npx wrangler hyperdrive create learn-mcp-step-07 --connection-string=... --caching-disabled
-      "id": "9258f72e757d4690a0f35a594c1216e2"
+      "id": "e902b997657347e88c9b30d02616156d"
     }
   ],
   // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).
