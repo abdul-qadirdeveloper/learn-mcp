@@ -13,6 +13,7 @@ import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
 import { registerInviteMember, registerRemoveMember } from "./tools/members";
+import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 
@@ -61,6 +62,7 @@ export function createServer(tenant: TenantContext): McpServer {
   // row-level security: policy rules that cite or abstain, and products by need.
   registerSearchSalesPolicy(server, databaseUrl, tenant);
   registerFindProducts(server, databaseUrl, tenant);
+  registerAddPolicyDocument(server, databaseUrl, tenant);
 
   return server;
 }
