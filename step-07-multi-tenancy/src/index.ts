@@ -5,6 +5,7 @@ import { createMcpHandler } from "agents/mcp/server";
 import { AUTH_BASE_PATH, AUTH_ISSUER, MCP_RESOURCE, getAuth } from "./auth/auth";
 import { resolveTenant, tenantFromAuthInfo } from "./tenant";
 import { renderAuthPage } from "./auth/pages";
+import { placementOf, TenantDatabaseUnavailable } from "./db/router";
 import { createServer } from "./server";
 
 // Created once, when the Worker starts. We pass a factory (not a server
@@ -87,7 +88,23 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
   // The tenant context, resolved once for this request. Membership and role are
   // read from the database on every request, never from the token, so a
   // removal or demotion takes effect on the very next call.
-  const tenant = await resolveTenant(env.DB, { userId, orgId }, crypto.randomUUID());
+  // It also asks the tenant router where this company's data lives.
+  const requestId = crypto.randomUUID();
+  let tenant;
+  try {
+    tenant = await resolveTenant(env.DB, { userId, orgId }, requestId, (id) => placementOf(env, id));
+  } catch (error) {
+    // The catalog couldn't be read (the shared database is down) or names a
+    // database this deployment can't reach. Fail closed, never fall back to
+    // the shared database, and log who and why without any data.
+    const reason = error instanceof TenantDatabaseUnavailable ? "database_binding_missing" : "catalog_unavailable";
+    console.error(JSON.stringify({ event: "tenant_unavailable", org_id: orgId, user_id: userId, request_id: requestId, reason }));
+    return unavailable(
+      error instanceof TenantDatabaseUnavailable
+        ? "Your company's database isn't set up on this server yet. Tell the server's operator; this isn't something you can fix."
+        : "The sales database is unavailable right now. Try again in a minute.",
+    );
+  }
   if (!tenant) {
     return forbidden("You are no longer a member of the company this connection is for. Ask its admin to add you again, or reconnect and choose another company.");
   }
@@ -108,6 +125,11 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
 /** 403: the token is fine, but this user may not use this company. A JSON-RPC error body, as MCP clients expect. */
 function forbidden(message: string): Response {
   return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }, { status: 403 });
+}
+
+/** 503: we know who you are, but your company's database can't be reached. Retryable. */
+function unavailable(message: string): Response {
+  return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }, { status: 503, headers: { "Retry-After": "30" } });
 }
 
 function bearerToken(request: Request): string {

@@ -117,7 +117,7 @@ describe.skipIf(!url)("sales tools", () => {
       const [a, b] = [seen[i - 1]!, seen[i]!];
       expect(a.order_date > b.order_date || (a.order_date === b.order_date && a.order_number > b.order_number)).toBe(true);
     }
-  });
+  }, 60_000); // many pages, and from step 7 each request also reads the tenants catalog
 
   it("list_orders filters by date, customer and product", async () => {
     const november = await listOrders(seeded.token, { from: "2026-11-01", to: "2026-11-30", limit: 50 });

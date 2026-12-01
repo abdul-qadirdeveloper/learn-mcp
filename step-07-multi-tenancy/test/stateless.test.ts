@@ -15,7 +15,7 @@ describe("stateless /mcp", () => {
   // The factory must build a new McpServer on every call, so nothing about
   // one request can be left behind for the next.
   it("builds a new McpServer for every request", () => {
-    const tenant = { userId: "u1", orgId: "o1", orgName: "Test Co", role: "member" as const, tier: "shared" as const, requestId: "r1" };
+    const tenant = { userId: "u1", orgId: "o1", orgName: "Test Co", role: "member" as const, tier: "shared" as const, databaseBinding: "HYPERDRIVE", requestId: "r1" };
     expect(createServer(tenant)).not.toBe(createServer(tenant));
   });
 

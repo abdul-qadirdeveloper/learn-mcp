@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { McpServer } from "@modelcontextprotocol/server";
+import { databaseUrlFor } from "./db/router";
 import type { TenantContext } from "./tenant";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
@@ -31,9 +32,11 @@ export function createServer(tenant: TenantContext): McpServer {
   registerGetCurrentUser(server, tenant);
   registerListCompanyMembers(server, env.DB, tenant);
 
-  // The sales data (Neon), always only the tenant's company.
-  // Through Hyperdrive, as the stockroom_app role (see wrangler.jsonc).
-  const databaseUrl = env.HYPERDRIVE.connectionString;
+  // The sales data (Neon), always only the tenant's company, through
+  // Hyperdrive as the stockroom_app role (see wrangler.jsonc). The tenant
+  // router picks the database: the shared one, or the company's own. The tools
+  // below get only a connection string, so none of them knows which tier it is.
+  const databaseUrl = databaseUrlFor(env, tenant);
   registerDescribeSchema(server, databaseUrl, tenant);
   registerAnswerBusinessQuestion(server, databaseUrl, tenant);
   registerCompareDesigns(server, databaseUrl, tenant);

@@ -187,7 +187,8 @@ describe.skipIf(!ownerUrl)("data matrix", () => {
     expect(gaps.truncatable).toEqual([]);
     expect(gaps.definers).toEqual([]);
     expect(gaps.views).toEqual([]);
-    expect(gaps.readable).toEqual([...BUSINESS_TABLES.map((t) => `public.${t}`), "staging.flat_sales"].sort());
+    // Plus the tenants catalog (step 7): read only, and only the caller's own row (test/tenancy/router.test.ts).
+    expect(gaps.readable).toEqual([...BUSINESS_TABLES.map((t) => `public.${t}`), "public.tenants", "staging.flat_sales"].sort());
   });
 
   // ---------- 3. Table matrix ----------

@@ -4,6 +4,11 @@
 //   npm run db:app-role                dev branch: writes .env
 //   npm run db:app-role:production     production branch: writes .env.production
 //
+// Add --db=<name> for a dedicated company's database (step 7), e.g.
+//   npm run db:app-role -- --db=enterprise
+// which writes CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE
+// (or ENTERPRISE_APP_DATABASE_URL with --production).
+//
 // Run it after `npm run db:migrate` on each branch (roles belong to a branch).
 // Running it again rotates the password; then update whatever uses it (your
 // local .env is updated for you; for production, update Hyperdrive with
@@ -19,7 +24,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import pg from "pg";
-import { directUrl, envFile, ownerDatabaseUrl, production } from "./owner-env.mjs";
+import { appKeyFor, dbName, directUrl, envFile, ownerDatabaseUrl, production } from "./owner-env.mjs";
 
 const ROLE = "stockroom_app";
 const owner = ownerDatabaseUrl();
@@ -47,10 +52,10 @@ const app = production ? directUrl(owner) : new URL(owner);
 app.username = ROLE;
 app.password = password;
 
-const key = production ? "APP_DATABASE_URL" : "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE";
+const key = appKeyFor(dbName);
 const lines = existsSync(envFile) ? readFileSync(envFile, "utf8").split(/\r?\n/).filter((l) => !l.startsWith(`${key}=`)) : [];
 while (lines.length && lines.at(-1) === "") lines.pop();
 lines.push(`${key}=${app.toString()}`, "");
 writeFileSync(envFile, lines.join("\n"));
 
-console.log(`${ROLE} can now sign in on ${app.hostname}. Its connection string is in ${envFile} as ${key}.`);
+console.log(`[${dbName}] ${ROLE} can now sign in on ${app.hostname}. Its connection string is in ${envFile} as ${key}.`);

@@ -2,9 +2,12 @@ import type { Client } from "pg";
 import type { TenantContext } from "../tenant";
 import { inTransaction, withDb } from "./client";
 
-/** What forTenant needs: the tenant context (for the company) and where the database is. */
+/**
+ * What forTenant needs: the tenant context (for the company) and where the
+ * database is (from the tenant router, src/db/router.ts).
+ */
 export type TenantDatabase = {
-  tenant: TenantContext;
+  tenant: Pick<TenantContext, "orgId">;
   /** env.HYPERDRIVE.connectionString: the stockroom_app role, through Hyperdrive. */
   databaseUrl: string;
 };

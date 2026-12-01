@@ -12,6 +12,12 @@
 //
 //   npm run db:seed:production -- <your company id>
 //
+// A dedicated (enterprise) company's data goes in its own database (step 7):
+//
+//   npm run db:seed -- <company id> --db=enterprise
+//
+// Seed it there only after `npm run tenant:set-tier` points the company at it.
+//
 // It connects as the owner role like the migration script (.env, or
 // .env.production with --production), because it reads the demo company's
 // rows, which row-level security hides from the Worker's role. Safe to run

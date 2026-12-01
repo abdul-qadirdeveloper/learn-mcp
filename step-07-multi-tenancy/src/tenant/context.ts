@@ -20,7 +20,9 @@ export type Tier = "shared" | "dedicated";
  *   - userId:    the token's `sub`, verified by its signature.
  *   - role:      read from the `member` table on THIS request, never from the
  *                token, so a demotion takes effect on the very next call.
- *   - tier:      which isolation model this company uses (TENANCY.md).
+ *   - tier:      which isolation model this company uses (TENANCY.md), from
+ *                the tenants catalog, with databaseBinding saying where its
+ *                data lives. Tools never look at either: the router does.
  *   - requestId: one id per request, for log lines and, in later steps, the
  *                tenant envelope on background work.
  *
@@ -34,19 +36,29 @@ export type TenantContext = {
   readonly userId: string;
   readonly role: Role;
   readonly tier: Tier;
+  /** The Hyperdrive binding of this company's database. Only the tenant router reads it. */
+  readonly databaseBinding: string;
   readonly requestId: string;
 };
 
 /** What the verified token says. Both values come from requireMcpAuth, after the signature check. */
 export type VerifiedIdentity = { userId: string; orgId: string };
 
+/** Finds where a company's data lives (the tenant router's placementOf, passed in by index.ts). */
+export type PlacementLookup = (orgId: string) => Promise<{ tier: Tier; databaseBinding: string }>;
+
 /**
  * Builds the tenant context for one request. Returns null if the user is no
  * longer a member of the token's company: the token is still valid (it lives
  * up to its expiry), but it no longer speaks for anyone there (book lesson 18.14).
  */
-export async function resolveTenant(db: D1Database, identity: VerifiedIdentity, requestId: string): Promise<TenantContext | null> {
-  const row = await db
+export async function resolveTenant(
+  db: D1Database,
+  identity: VerifiedIdentity,
+  requestId: string,
+  placementOf: PlacementLookup,
+): Promise<TenantContext | null> {
+  const membership = db
     .prepare(
       `select m."role" as role, o."name" as orgName
          from "member" m join "organization" o on o."id" = m."organizationId"
@@ -54,15 +66,17 @@ export async function resolveTenant(db: D1Database, identity: VerifiedIdentity, 
     )
     .bind(identity.orgId, identity.userId)
     .first<{ role: string; orgName: string }>();
+  // Membership (D1) and placement (the Neon catalog) are independent, so ask
+  // both at once. The placement is only used if the membership check passes.
+  const [row, placement] = await Promise.all([membership, placementOf(identity.orgId)]);
   if (!row) return null;
   return Object.freeze({
     orgId: identity.orgId,
     orgName: row.orgName,
     userId: identity.userId,
     role: toRole(row.role),
-    // Every company is on the shared tier until prompt 4 adds the tenants
-    // catalog and the router that reads it.
-    tier: "shared",
+    tier: placement.tier,
+    databaseBinding: placement.databaseBinding,
     requestId,
   });
 }

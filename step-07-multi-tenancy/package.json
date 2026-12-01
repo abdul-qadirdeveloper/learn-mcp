@@ -14,10 +14,15 @@
     "db:migrate": "node scripts/migrate.mjs",
     "db:migrate:status": "node scripts/migrate.mjs --status",
     "db:migrate:production": "node scripts/migrate.mjs --production",
+    "db:migrate:all": "node scripts/migrate.mjs --all",
+    "db:migrate:all:status": "node scripts/migrate.mjs --all --status",
+    "db:migrate:all:production": "node scripts/migrate.mjs --all --production",
     "db:app-role": "node scripts/app-role.mjs",
     "db:app-role:production": "node scripts/app-role.mjs --production",
     "db:seed": "node scripts/seed-company.mjs",
-    "db:seed:production": "node scripts/seed-company.mjs --production"
+    "db:seed:production": "node scripts/seed-company.mjs --production",
+    "tenant:set-tier": "node scripts/set-tier.mjs",
+    "tenant:set-tier:production": "node scripts/set-tier.mjs --production"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",

@@ -40,6 +40,17 @@
       "binding": "HYPERDRIVE",
       // The id printed by: npx wrangler hyperdrive create learn-mcp-step-07 --connection-string=... --caching-disabled
       "id": "e902b997657347e88c9b30d02616156d"
+    },
+    {
+      // Step 7: the enterprise company's OWN database (Neon project
+      // learn-mcp-enterprise), for the dedicated tier (TENANCY.md). Same
+      // stockroom_app role, same migrations, same row-level security; caching
+      // off for the same reasons. Only the tenant router (src/db/router.ts)
+      // reads it, for companies the tenants catalog sends here.
+      // Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE in .env.
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      // The id printed by: npx wrangler hyperdrive create learn-mcp-step-07-enterprise --connection-string=... --caching-disabled
+      "id": "3799a656cb7546848a43a0537a42752b"
     }
   ],
   // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).

@@ -7,6 +7,8 @@ declare global {
       TEST_MIGRATIONS: D1Migration[];
       /** The owner role on your dev branch, for test setup only. Empty when .env is missing. */
       TEST_OWNER_DATABASE_URL: string;
+      /** The owner role on the dedicated (enterprise) dev branch. Empty when it isn't set up. */
+      TEST_ENTERPRISE_OWNER_DATABASE_URL: string;
     }
   }
 }

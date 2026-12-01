@@ -15,11 +15,19 @@ const dotEnv = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
 const appUrl = dotEnv.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE;
 const ownerUrl = dotEnv.DATABASE_URL;
 const neonReady = Boolean(appUrl && ownerUrl);
+// Step 7: the dedicated (enterprise) tenant database, if you have set it up.
+// Its tests are skipped without it.
+const enterpriseAppUrl = dotEnv.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE;
+const enterpriseOwnerUrl = dotEnv.ENTERPRISE_DATABASE_URL;
+const enterpriseReady = neonReady && Boolean(enterpriseAppUrl && enterpriseOwnerUrl);
 
 // The plugin reads the local Hyperdrive string from the environment, as
 // `wrangler dev` does (it doesn't read .env itself), and refuses to start without one.
 process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = neonReady
   ? appUrl
+  : "postgresql://unused:unused@127.0.0.1:1/unused";
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE = enterpriseReady
+  ? enterpriseAppUrl
   : "postgresql://unused:unused@127.0.0.1:1/unused";
 
 // Read the D1 migrations here (in Node), so test/apply-migrations.ts can apply
@@ -41,6 +49,7 @@ export default defineConfig({
           BETTER_AUTH_URL: "http://localhost:8787",
           BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
           TEST_OWNER_DATABASE_URL: neonReady ? ownerUrl! : "",
+          TEST_ENTERPRISE_OWNER_DATABASE_URL: enterpriseReady ? enterpriseOwnerUrl! : "",
         },
       },
     }),
