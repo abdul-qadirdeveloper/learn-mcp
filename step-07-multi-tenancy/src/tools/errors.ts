@@ -20,7 +20,7 @@ export function toolError(message: string): CallToolResult {
 export function withErrorHandling<Args>(
   toolName: string,
   handler: (args: Args) => Promise<CallToolResult>,
-  options: { writes?: boolean; tenant?: TenantContext } = {},
+  options: { writes?: boolean; tenant?: TenantContext; checkWith?: string } = {},
 ): (args: Args) => Promise<CallToolResult> {
   return async (args) => {
     try {
@@ -39,7 +39,7 @@ export function withErrorHandling<Args>(
         options.writes
           ? // A write's transaction rolls back on any error, but if the failure hit
             // during COMMIT we can't be sure, so the model checks before retrying.
-            `${toolName} failed because the sales database had a temporary problem, and most likely nothing was saved. Before trying again, check with list_orders whether it was saved, so it isn't created twice. If it keeps failing, tell the user the sales database is unavailable right now.`
+            `${toolName} failed because the database had a temporary problem, and most likely nothing was saved. Before trying again, check with ${options.checkWith ?? "list_orders"} whether it was saved, so it isn't done twice. If it keeps failing, tell the user the sales database is unavailable right now.`
           : `${toolName} failed because the sales database had a temporary problem. This tool only reads, so nothing was changed. Try the same call again in a few seconds; if it keeps failing, tell the user the sales database is unavailable right now.`,
       );
     }
@@ -59,4 +59,16 @@ function errorCode(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
   if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
   return error instanceof Error ? error.name : "unknown";
+}
+
+/**
+ * The 403-style refusal for an admin-only tool, or null if the caller is an
+ * admin. The role was read from the database for THIS request (tenant
+ * context), so a demoted admin is refused on their very next call.
+ */
+export function adminOnly(tenant: { role: string; orgName: string }, action: string): CallToolResult | null {
+  if (tenant.role === "admin") return null;
+  return toolError(
+    `Forbidden (403): only admins of ${tenant.orgName} can ${action}, and you are a member. Ask one of the company's admins to do it. Don't retry this call.`,
+  );
 }

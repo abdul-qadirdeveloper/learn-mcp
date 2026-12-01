@@ -53,6 +53,16 @@
       "id": "3799a656cb7546848a43a0537a42752b"
     }
   ],
+  // Step 7: Workers KV caches small, read-mostly per-company data (company
+  // settings). Every key starts with the company (tenantKey: org:<orgId>:...).
+  // KV is a cache here, never the source of truth: the settings live in Neon.
+  "kv_namespaces": [
+    {
+      "binding": "CONFIG",
+      // The id printed by: npx wrangler kv namespace create learn-mcp-step-07-config
+      "id": "a2e1230a30cb4a40b0adc1dc432f0fd2"
+    }
+  ],
   // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).
   // Business data never goes here: it is in Neon.
   "d1_databases": [
