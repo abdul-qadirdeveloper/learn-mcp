@@ -17,6 +17,7 @@
     "@better-auth/core": "1.7.29",
     "@better-auth/mcp": "1.7.29",
     "@better-auth/oauth-provider": "1.7.29",
+    "@better-auth/sso": "1.7.29",
     "@modelcontextprotocol/server": "2.4.0",
     "agents": "0.34.1",
     "better-auth": "1.7.29",
