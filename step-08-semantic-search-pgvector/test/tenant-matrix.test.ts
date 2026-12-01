@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../src/db/client";
 import { QUESTION_NAMES } from "../src/sales/questions";
 import { callTool } from "./helpers/mcp";
+import { loadPolicies, policySet } from "./helpers/policies";
 import { BUSINESS_TABLES, ownerCounts, removeCompany, seedCompany, type BusinessTable } from "./helpers/seed";
 import { signIn, type SignedIn } from "./helpers/sign-in";
 
@@ -107,6 +108,8 @@ describe.skipIf(!ownerUrl)("data matrix", () => {
   beforeAll(async () => {
     [a, b] = await Promise.all([signIn("Cedar Co admin"), signIn("Brightline Co admin")]);
     await Promise.all([seedCompany(ownerUrl, a.orgId), seedCompany(ownerUrl, b.orgId)]);
+    // Step 8: policy documents and passages too, so the table matrix checks real rows in those tables.
+    await Promise.all([loadPolicies(ownerUrl, a.orgId, policySet("a")), loadPolicies(ownerUrl, b.orgId, policySet("b"))]);
     await withDb(ownerUrl, (db) =>
       db.query("insert into customers (org_id, name, email, city) values ($1, $2, $3, $4)", [b.orgId, B_ONLY.name, B_ONLY.email, B_ONLY.city]),
     );

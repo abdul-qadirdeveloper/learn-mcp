@@ -13,6 +13,8 @@ import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
 import { registerInviteMember, registerRemoveMember } from "./tools/members";
+import { registerFindProducts } from "./tools/find-products";
+import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -55,6 +57,10 @@ export function createServer(tenant: TenantContext): McpServer {
   // Step 7: per-company settings, in the company's database, cached in KV.
   registerGetCompanySettings(server, env.CONFIG, databaseUrl, tenant);
   registerUpdateCompanySettings(server, env.CONFIG, databaseUrl, tenant);
+  // Step 8: search by meaning (pgvector), in the same database under the same
+  // row-level security: policy rules that cite or abstain, and products by need.
+  registerSearchSalesPolicy(server, databaseUrl, tenant);
+  registerFindProducts(server, databaseUrl, tenant);
 
   return server;
 }
