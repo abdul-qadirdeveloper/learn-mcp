@@ -5,7 +5,9 @@ import { registerAnswerBusinessQuestion } from "./tools/answer-business-question
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerGetCurrentUser } from "./tools/get-current-user";
+import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
+import { registerListOrders } from "./tools/list-orders";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -27,12 +29,15 @@ export function createServer(caller: Caller): McpServer {
   registerGetCurrentUser(server, caller);
   registerListCompanyMembers(server, env.DB, caller);
 
-  // The sales data (Neon). All three only read, and only the caller's company.
+  // The sales data (Neon). These only read, and only the caller's company.
   // Through Hyperdrive, as the stockroom_app role (see wrangler.jsonc).
   const databaseUrl = env.HYPERDRIVE.connectionString;
   registerDescribeSchema(server, databaseUrl, caller);
   registerAnswerBusinessQuestion(server, databaseUrl, caller);
   registerCompareDesigns(server, databaseUrl, caller);
+  // Step 6: paging through orders, and summaries sized for the model's context.
+  registerListOrders(server, databaseUrl, caller);
+  registerGetSalesSummary(server, databaseUrl, caller);
 
   return server;
 }

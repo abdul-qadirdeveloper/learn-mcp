@@ -110,4 +110,107 @@ describe.skipIf(!url)("sales tools", () => {
     const forEmpty = await callTool(empty.token, "compare_designs", { comparison: "product_catalog" });
     expect((forEmpty.result?.structuredContent?.differences as string[])[0]).toContain("no sales data");
   });
+
+  type Order = { order_number: string; order_date: string; customer: string; customer_email: string; lines: number; units: number; total: number };
+  type OrdersPage = { orders: Order[]; total_matching: number; next_cursor: string | null };
+  const listOrders = async (token: string, args: Record<string, unknown> = {}) =>
+    (await callTool(token, "list_orders", args)).result?.structuredContent as OrdersPage;
+
+  it("list_orders pages through every order exactly once, newest first", async () => {
+    const first = await listOrders(seeded.token);
+    expect(first.orders).toHaveLength(20);
+    expect(first.total_matching).toBe(364);
+    expect(first.orders[0]!.order_date).toBe("2026-11-29");
+    expect(first.next_cursor).toEqual(expect.any(String));
+
+    const seen: Order[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: OrdersPage = await listOrders(seeded.token, { limit: 50, ...(cursor ? { cursor } : {}) });
+      seen.push(...page.orders);
+      cursor = page.next_cursor;
+    } while (cursor);
+
+    expect(seen).toHaveLength(364);
+    expect(new Set(seen.map((o) => o.order_number)).size).toBe(364);
+    // Each order sorts after the one before it: date descending, then number descending.
+    for (let i = 1; i < seen.length; i++) {
+      const [a, b] = [seen[i - 1]!, seen[i]!];
+      expect(a.order_date > b.order_date || (a.order_date === b.order_date && a.order_number > b.order_number)).toBe(true);
+    }
+  });
+
+  it("list_orders filters by date, customer and product", async () => {
+    const november = await listOrders(seeded.token, { from: "2026-11-01", to: "2026-11-30", limit: 50 });
+    expect(november.orders.length).toBeGreaterThan(0);
+    expect(november.orders.every((o) => o.order_date >= "2026-11-01" && o.order_date <= "2026-11-30")).toBe(true);
+
+    const byName = await listOrders(seeded.token, { customer: "harbor", limit: 50 });
+    expect(byName.total_matching).toBeGreaterThan(0);
+    expect(new Set(byName.orders.map((o) => o.customer))).toEqual(new Set(["Harbor Street Mart"]));
+    const byEmail = await listOrders(seeded.token, { customer: "BUYING@harborstreetmart.example", limit: 1 });
+    expect(byEmail.total_matching).toBe(byName.total_matching);
+
+    const scanners = await listOrders(seeded.token, { product: "barcode", limit: 50 });
+    const everything = await listOrders(seeded.token, { limit: 1 });
+    expect(scanners.total_matching).toBeGreaterThan(0);
+    expect(scanners.total_matching).toBeLessThan(everything.total_matching);
+
+    // A % is matched literally, not as "anything".
+    expect((await listOrders(seeded.token, { customer: "%%" })).total_matching).toBe(0);
+  });
+
+  it("list_orders refuses a cursor from another search, and a backwards date range", async () => {
+    const first = await listOrders(seeded.token, { customer: "harbor", limit: 5 });
+    const reused = await callTool(seeded.token, "list_orders", { customer: "lakeside", cursor: first.next_cursor });
+    expect(reused.result?.isError).toBe(true);
+    expect(reused.result?.content?.[0]?.text).toContain("doesn't belong to this search");
+
+    const backwards = await callTool(seeded.token, "list_orders", { from: "2026-11-30", to: "2026-11-01" });
+    expect(backwards.result?.isError).toBe(true);
+    expect(backwards.result?.content?.[0]?.text).toContain("is after");
+  });
+
+  it("list_orders shows a company only its own orders", async () => {
+    const none = await listOrders(empty.token);
+    expect(none).toEqual({ orders: [], total_matching: 0, next_cursor: null });
+  });
+
+  type Summary = {
+    groups: { label: string; detail: string | null; orders: number; units: number; revenue: number }[];
+    groups_not_shown: number;
+    totals: { orders: number; units: number; revenue: number };
+  };
+  const summarize = async (token: string, args: Record<string, unknown>) =>
+    (await callTool(token, "get_sales_summary", args)).result?.structuredContent as Summary;
+  const sum = (values: number[]) => Math.round(values.reduce((a, b) => a + b, 0) * 100) / 100;
+
+  it("get_sales_summary totals by month, oldest first, adding up to the whole", async () => {
+    const months = await summarize(seeded.token, { group_by: "month" });
+    expect(months.groups.map((g) => g.label)[0]).toBe("2025-12");
+    expect(months.groups.at(-1)!.label).toBe("2026-11");
+    expect(months.totals).toEqual({ orders: 364, units: expect.any(Number), revenue: 113605.25 });
+    expect(sum(months.groups.map((g) => g.revenue))).toBe(113605.25);
+
+    const latestThree = await summarize(seeded.token, { group_by: "month", limit: 3 });
+    expect(latestThree.groups.map((g) => g.label)).toEqual(["2026-09", "2026-10", "2026-11"]);
+    expect(latestThree.groups_not_shown).toBe(9);
+  });
+
+  it("get_sales_summary ranks products and customers, within a date range", async () => {
+    const products = await summarize(seeded.token, { group_by: "product", limit: 50 });
+    expect(products.groups).toHaveLength(16);
+    expect(products.groups[0]!.revenue).toBeGreaterThanOrEqual(products.groups[1]!.revenue);
+    expect(products.groups.find((g) => g.label === "Barcode Scanner")?.detail).toBe("Store Equipment");
+    expect(sum(products.groups.map((g) => g.revenue))).toBe(113605.25);
+
+    const top3 = await summarize(seeded.token, { group_by: "customer", from: "2026-11-01", to: "2026-11-30", limit: 3 });
+    expect(top3.groups).toHaveLength(3);
+    expect(top3.groups_not_shown).toBeGreaterThanOrEqual(0);
+    expect(top3.totals.revenue).toBeLessThan(113605.25);
+    expect(top3.groups[0]!.detail).toEqual(expect.any(String));
+
+    const none = await summarize(empty.token, { group_by: "customer" });
+    expect(none).toEqual({ group_by: "customer", groups: [], groups_not_shown: 0, totals: { orders: 0, units: 0, revenue: 0 } });
+  });
 });
