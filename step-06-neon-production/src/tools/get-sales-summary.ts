@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/caller";
-import { withDb } from "../db/client";
+import { forTenant } from "../db/tenant";
 import { dateRange, dateRangeProblem } from "../sales/filters";
 import { toolError, withErrorHandling } from "./errors";
 
@@ -110,10 +110,10 @@ export function registerGetSalesSummary(server: McpServer, databaseUrl: string, 
       if (rangeProblem) return toolError(rangeProblem);
 
       const params = [caller.orgId, from ?? null, to ?? null];
-      const [rows, totals] = await withDb(databaseUrl, async (db) => [
+      const [rows, totals] = await forTenant({ caller, databaseUrl }, async (db) => [
         (await db.query<GroupRow>(groupsSql(group_by), [...params, limit])).rows,
         (await db.query<z.infer<typeof outputSchema>["totals"]>(TOTALS_SQL, params)).rows[0]!,
-      ] as const);
+      ] as const, { readOnly: true });
 
       // Months were picked newest first (so "limit" keeps the latest ones), but read best oldest first.
       const ordered = group_by === "month" ? [...rows].reverse() : rows;
@@ -133,6 +133,6 @@ export function registerGetSalesSummary(server: McpServer, databaseUrl: string, 
               .filter(Boolean)
               .join("\n");
       return { content: [{ type: "text", text }], structuredContent: result };
-    }),
+    }, { orgId: caller.orgId }),
   );
 }

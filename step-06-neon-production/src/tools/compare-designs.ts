@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/caller";
-import { withDb } from "../db/client";
+import { forTenant } from "../db/tenant";
 import { withErrorHandling } from "./errors";
 
 type Row = Record<string, string | number | string[] | number[] | null>;
@@ -149,10 +149,10 @@ export function registerCompareDesigns(server: McpServer, databaseUrl: string, c
     },
     withErrorHandling("compare_designs", async ({ comparison }: z.infer<typeof inputSchema>) => {
       const spec = COMPARISONS[comparison];
-      const [spreadsheet, normalized] = await withDb(databaseUrl, async (db) => [
+      const [spreadsheet, normalized] = await forTenant({ caller, databaseUrl }, async (db) => [
         (await db.query<Row>(spec.spreadsheetSql)).rows,
         (await db.query<Row>(spec.normalizedSql, [caller.orgId])).rows,
-      ] as const);
+      ] as const, { readOnly: true });
 
       const differences =
         normalized.length === 0
@@ -162,6 +162,6 @@ export function registerCompareDesigns(server: McpServer, databaseUrl: string, c
       const result = { comparison, anomaly: spec.anomaly, differences, spreadsheet, normalized };
       const text = `${spec.summary}\n\nDifferences:\n${differences.map((d) => `- ${d}`).join("\n")}\n\nWhy: ${spec.anomaly}`;
       return { content: [{ type: "text", text }], structuredContent: result };
-    }),
+    }, { orgId: caller.orgId }),
   );
 }

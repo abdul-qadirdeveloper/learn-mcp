@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/caller";
-import { withDb } from "../db/client";
+import { forTenant } from "../db/tenant";
 import { decodeCursor, encodeCursor } from "../sales/cursor";
 import { dateRange, dateRangeProblem } from "../sales/filters";
 import { toolError, withErrorHandling } from "./errors";
@@ -124,11 +124,11 @@ export function registerListOrders(server: McpServer, databaseUrl: string, calle
       }
 
       const filterParams = [caller.orgId, from ?? null, to ?? null, customer ?? null, product ?? null];
-      const [rows, totalMatching] = await withDb(databaseUrl, async (db) => [
+      const [rows, totalMatching] = await forTenant({ caller, databaseUrl }, async (db) => [
         // One extra row tells us whether another page exists, without counting again.
         (await db.query<OrderRow>(PAGE_SQL, [...filterParams, position?.orderDate ?? null, position?.orderNumber ?? null, limit + 1])).rows,
         (await db.query<{ n: number }>(COUNT_SQL, filterParams)).rows[0]!.n,
-      ] as const);
+      ] as const, { readOnly: true });
 
       const orders = rows.slice(0, limit);
       const last = orders.at(-1);
@@ -143,6 +143,6 @@ export function registerListOrders(server: McpServer, databaseUrl: string, calle
       const lines = orders.map((o) => `${o.order_number}  ${o.order_date}  ${o.customer}  ${o.lines} line(s), ${o.units} unit(s)  $${o.total.toFixed(2)}`);
       const footer = nextCursor ? "More orders match: pass next_cursor as cursor to see the next page." : "";
       return { content: [{ type: "text", text: [header, ...lines, footer].filter(Boolean).join("\n") }], structuredContent: result };
-    }),
+    }, { orgId: caller.orgId }),
   );
 }

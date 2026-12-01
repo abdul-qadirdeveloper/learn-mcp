@@ -19,7 +19,7 @@ export function toolError(message: string): CallToolResult {
 export function withErrorHandling<Args>(
   toolName: string,
   handler: (args: Args) => Promise<CallToolResult>,
-  options: { writes?: boolean } = {},
+  options: { writes?: boolean; orgId?: string } = {},
 ): (args: Args) => Promise<CallToolResult> {
   return async (args) => {
     try {
@@ -27,7 +27,12 @@ export function withErrorHandling<Args>(
     } catch (error) {
       // A problem the caller can fix (an unknown product, say): its message is meant for the model.
       if (error instanceof InputProblem) return toolError(error.message);
-      console.error(JSON.stringify({ tool: toolName, error: String(error) }));
+      // Log who, what and how it failed, never what: no rows, SQL, messages or
+      // connection strings (book lesson 19.10). A Postgres error's message and
+      // detail can quote row values ("Key (org_id, email)=(...) already exists"),
+      // so only its five-character SQLSTATE code is kept, e.g. 42501 for a
+      // refused permission or 23505 for a duplicate key.
+      console.error(JSON.stringify({ event: "tool_error", tool: toolName, org_id: options.orgId, outcome: "error", code: errorCode(error) }));
       return toolError(
         options.writes
           ? // A write's transaction rolls back on any error, but if the failure hit
@@ -46,3 +51,10 @@ export function withErrorHandling<Args>(
  * should say what was wrong and how to fix it.
  */
 export class InputProblem extends Error {}
+
+/** The Postgres SQLSTATE code if there is one, otherwise just the error's class name. */
+function errorCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
+  return error instanceof Error ? error.name : "unknown";
+}

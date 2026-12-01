@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/caller";
-import { withDb } from "../db/client";
+import { forTenant } from "../db/tenant";
 import { QUESTIONS, QUESTION_NAMES } from "../sales/questions";
 import { withErrorHandling } from "./errors";
 
@@ -41,7 +41,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, databaseUrl: s
       const { summary, usesLimit, sql } = QUESTIONS[question];
       // Values travel separately from the SQL text ($1, $2), so they can never change the query.
       const params = usesLimit ? [caller.orgId, limit] : [caller.orgId];
-      const rows = await withDb(databaseUrl, async (db) => (await db.query(sql, params)).rows);
+      const rows = await forTenant({ caller, databaseUrl }, async (db) => (await db.query(sql, params)).rows, { readOnly: true });
 
       const result = { question, description: summary, rows };
       const text =
@@ -49,6 +49,6 @@ export function registerAnswerBusinessQuestion(server: McpServer, databaseUrl: s
           ? `No data for ${question} in ${caller.orgName}. If the company has no sales yet, there is nothing to report.`
           : `${summary}\n${rows.map((row) => JSON.stringify(row)).join("\n")}`;
       return { content: [{ type: "text", text }], structuredContent: result };
-    }),
+    }, { orgId: caller.orgId }),
   );
 }

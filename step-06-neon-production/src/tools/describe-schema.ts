@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Caller } from "../auth/caller";
-import { withDb } from "../db/client";
+import { forTenant } from "../db/tenant";
 import { withErrorHandling } from "./errors";
 
 // The business tables, each with a sentence that tells the model what one row is.
@@ -79,11 +79,11 @@ export function registerDescribeSchema(server: McpServer, databaseUrl: string, c
     },
     withErrorHandling("describe_schema", async ({ table }: z.infer<typeof inputSchema>) => {
       const names = table ? [table] : TABLE_NAMES;
-      const [columns, constraints, counts] = await withDb(databaseUrl, async (db) => [
+      const [columns, constraints, counts] = await forTenant({ caller, databaseUrl }, async (db) => [
         (await db.query<ColumnRow>(COLUMNS_SQL, [names])).rows,
         (await db.query<ConstraintRow>(CONSTRAINTS_SQL, [names.map((n) => `public.${n}`)])).rows,
         (await db.query<{ table_name: string; n: number }>(COUNTS_SQL, [caller.orgId])).rows,
-      ] as const);
+      ] as const, { readOnly: true });
 
       const tables = names.map((name) => {
         const own = constraints.filter((c) => c.table_name === name);
@@ -111,6 +111,6 @@ export function registerDescribeSchema(server: McpServer, databaseUrl: string, c
         )
         .join("\n");
       return { content: [{ type: "text", text }], structuredContent: { tables } };
-    }),
+    }, { orgId: caller.orgId }),
   );
 }

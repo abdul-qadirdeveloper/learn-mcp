@@ -3,6 +3,10 @@ import { Client } from "pg";
 /**
  * Runs `work` with a fresh connection to Neon, and always closes it afterwards.
  *
+ * Tools never call this directly: they use forTenant() (db/tenant.ts), which
+ * adds the transaction and the company. A query run here directly has no
+ * company set, so row-level security shows it nothing.
+ *
  * Why a new connection for every call, and never one at module level?
  *   - A Worker must not keep state between requests (book lesson 17.4), and an
  *     open socket is state: Cloudflare may freeze or move this copy of the
@@ -40,8 +44,8 @@ export async function withDb<T>(connectionString: string, work: (db: Client) => 
  * Through Hyperdrive this is also the unit of pooling: a transaction keeps
  * one real Postgres connection from BEGIN to COMMIT, and gives it back after.
  */
-export async function inTransaction<T>(db: Client, work: () => Promise<T>): Promise<T> {
-  await db.query("begin");
+export async function inTransaction<T>(db: Client, work: () => Promise<T>, options: { readOnly?: boolean } = {}): Promise<T> {
+  await db.query(options.readOnly ? "begin read only" : "begin");
   try {
     const result = await work();
     await db.query("commit");

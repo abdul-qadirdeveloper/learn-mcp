@@ -2,10 +2,11 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../src/db/client";
 import { callTool } from "./helpers/mcp";
+import { removeCompany, seedCompany } from "./helpers/seed";
 import { signIn, type SignedIn } from "./helpers/sign-in";
 
-// These tests call the three sales tools through /mcp, against your real Neon
-// dev branch (through the HYPERDRIVE binding, as stockroom_app), with the
+// These tests call the sales tools through /mcp, against your real Neon dev
+// branch (through the HYPERDRIVE binding, as stockroom_app), with the
 // migrations applied. Without .env they are skipped.
 //
 // Two fresh companies sign in: `seeded` gets a copy of the demo data, `empty`
@@ -14,14 +15,6 @@ import { signIn, type SignedIn } from "./helpers/sign-in";
 // The owner role, for the test's own seeding and cleanup only. The tools
 // themselves go through Hyperdrive as stockroom_app, like the deployed Worker.
 const url = env.TEST_OWNER_DATABASE_URL;
-const TABLES_PARENT_FIRST = ["categories", "products", "customers", "orders", "order_items"] as const;
-const COLUMNS: Record<(typeof TABLES_PARENT_FIRST)[number], string> = {
-  categories: "category_id, name",
-  products: "product_id, category_id, name, list_price",
-  customers: "customer_id, name, email, city",
-  orders: "order_number, customer_id, order_date",
-  order_items: "order_number, product_id, quantity, unit_price",
-};
 
 let seeded: SignedIn;
 let empty: SignedIn;
@@ -29,25 +22,11 @@ let empty: SignedIn;
 describe.skipIf(!url)("sales tools", () => {
   beforeAll(async () => {
     [seeded, empty] = await Promise.all([signIn("Seeded Co admin"), signIn("Empty Co admin")]);
-    // The same copy as scripts/seed-company.mjs, for the seeded test company.
-    await withDb(url, async (db) => {
-      for (const table of TABLES_PARENT_FIRST) {
-        await db.query(
-          `insert into ${table} (org_id, ${COLUMNS[table]}) overriding system value
-           select $1, ${COLUMNS[table]} from ${table} where org_id = 'demo'`,
-          [seeded.orgId],
-        );
-      }
-    });
+    await seedCompany(url, seeded.orgId);
   });
 
   afterAll(async () => {
-    if (!seeded) return;
-    await withDb(url, async (db) => {
-      for (const table of [...TABLES_PARENT_FIRST].reverse()) {
-        await db.query(`delete from ${table} where org_id = $1`, [seeded.orgId]);
-      }
-    });
+    if (seeded) await removeCompany(url, seeded.orgId);
   });
 
   it("describe_schema shows the tables, the company in every key, and only the caller's row counts", async () => {
