@@ -1,0 +1,59 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-06",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Sign-in only works on BETTER_AUTH_URL (the workers.dev URL below), so keep
+  // that on, but switch off per-version preview URLs: each would be another live
+  // copy of the auth server, on another hostname, with the same database and secret.
+  "workers_dev": true,
+  "preview_urls": false,
+  // Public settings. Secrets (BETTER_AUTH_SECRET) are never here: they go in
+  // .dev.vars locally and `npx wrangler secret put` for the deployed Worker.
+  "vars": {
+    // This Worker's public origin. Better Auth builds the issuer, the token
+    // audience (<origin>/mcp) and every redirect from it. .dev.vars overrides it
+    // with http://localhost:8787 under `wrangler dev`.
+    "BETTER_AUTH_URL": "https://learn-mcp-step-06.aqma.workers.dev"
+  },
+  // The business data is in Neon Postgres (step-06 branch), reached through
+  // Hyperdrive. Hyperdrive keeps a warm pool of connections next to the
+  // database, so each request skips the TLS and login round trips, and many
+  // short Worker requests share a few real Postgres connections. It pools in
+  // transaction mode: a connection goes back to the pool after each
+  // transaction, which is why the company is set per transaction (forTenant).
+  //   * It signs in as stockroom_app, the least-privilege role (migration 0005),
+  //     never the owner role, which has BYPASSRLS.
+  //   * Query caching is OFF (created with --caching-disabled). A cached read is
+  //     keyed on the SQL and its parameters only, not on the company set with
+  //     set_config, so with row-level security two companies running the same
+  //     query could be handed each other's rows (book lesson 19.9). And a list
+  //     read right after create_order must not come back stale.
+  // Locally, `wrangler dev` and the tests use
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from .env instead:
+  // the same role on the step-06-dev branch, with no pooling.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      // The id printed by: npx wrangler hyperdrive create learn-mcp-step-06 --connection-string=... --caching-disabled
+      "id": "9258f72e757d4690a0f35a594c1216e2"
+    }
+  ],
+  // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).
+  // Business data never goes here: it is in Neon.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-auth-step-06",
+      // The id printed by: npx wrangler d1 create learn-mcp-auth-step-06
+      // Its own database, not step 5's: Better Auth encrypts its signing key in D1
+      // with BETTER_AUTH_SECRET, and each step's Worker has its own secret.
+      "database_id": "8ad88630-5db8-434b-8485-bdeef49fd044",
+      // Numbered .sql files, applied in order by: npx wrangler d1 migrations apply
+      "migrations_dir": "migrations"
+    }
+  ]
+}
