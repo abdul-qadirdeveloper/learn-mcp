@@ -1,6 +1,6 @@
 # Step 05 notes: relational databases on Neon
 
-**Live MCP URL:** _added after the deploy in prompt 7_
+**Live MCP URL:** https://learn-mcp-step-05.aqma.workers.dev/mcp
 
 The server now has a business database: Neon Postgres, reached from the Worker with `pg` (`src/db/client.ts`). Sign-in data stays in D1. Schema changes are numbered SQL files in `db/migrations/`, applied in order by `npm run db:migrate`, which records each one (with a checksum) in `schema_migrations`.
 
@@ -11,7 +11,13 @@ The server now has a business database: Neon Postgres, reached from the Worker w
 | `npm run db:migrate` | Applies the migrations that haven't run yet (to `DATABASE_URL` from your shell, or else `.dev.vars`) |
 | `npm run db:migrate:status` | Lists which migrations ran, and changes nothing |
 | `npm run db:seed -- <company id>` | Copies the demo company's sample sales into your company. Safe to run twice |
-| `npm run auth:migrate:local` / `auth:migrate:remote` | The D1 auth migrations from step 4 (renamed from `db:migrate:*`) |
+| `npm run auth:migrate:local` / `auth:migrate:remote` | The D1 auth migrations from step 4 (renamed from `db:migrate:*`), now for this step's own D1, `learn-mcp-auth-step-05` |
+
+## Deployment
+
+- **Worker:** `learn-mcp-step-05`, at the URL above.
+- **Business data:** the Neon branch `step-05`, migrated with `0001` to `0004` and set as the `DATABASE_URL` secret. Local runs and tests use the `step-05-dev` branch from `.dev.vars`.
+- **Sign-in:** its own D1 database, `learn-mcp-auth-step-05`, and its own `BETTER_AUTH_SECRET`. Step 4's `learn-mcp-auth` can't be shared: Better Auth encrypts its token-signing key in D1 with `BETTER_AUTH_SECRET`, and step 4's secret is different. So step 5 has its own accounts and companies, and step 4 keeps working untouched.
 
 ## Tools
 
