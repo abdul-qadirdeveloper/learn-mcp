@@ -61,4 +61,35 @@ Things that stay outside the tenant context on purpose: the OAuth endpoints and 
 
 ## Test results
 
-Filled in by prompt 7.
+Run on 2026-12-01 with `npm test` against the dev branches (shared: learn-mcp `step-07-dev`; dedicated: learn-mcp-enterprise `step-07-dev`): **10 files, 91 tests, all passing.** The tenancy tests are in `test/tenancy/` (this step keeps its tests in `test/`, so the suite lives there rather than in `tests/tenancy/`).
+
+### The cross-tenant suite (`test/tenancy/cross-tenant.test.ts`)
+
+Company A ("Cedarline") is on the shared tier, company B ("Brightline") on the dedicated tier with its own Neon database. B is given data only it has (a secret customer and email, order `SO-99999`, settings in AED with a 4242 threshold). Acting as A, each test tries to reach B and passes only if the attempt fails:
+
+| Attempt by company A | Result |
+| --- | --- |
+| Every read tool, with every choice it offers (every question, grouping, table and comparison) | Refused: nothing of B in any result. A new tool must be added to the suite or the test fails |
+| Guessed IDs and names: B's customer email, name and order number in `list_orders`; an order for B's customer with `create_order` | Refused: 0 matches, "No customer" |
+| Totals: `describe_schema` row counts | Exactly A's own rows (by the owner's count); B's counts unchanged; no A rows in B's database, no B rows in the shared one |
+| A's admin removes B's admin or member | Refused: "not a member"; B still has both members |
+| Resource and prompt URIs: `resources/list`, templates, `prompts/list`, `resources/read` of `notes://`, `org://`, `stockroom://`, `ui://` guesses, `prompts/get` with B's id | Refused: nothing listed, every read and get is an error (this server has no resources or prompts) |
+| KV keys: settings cache | `org:<A>:settings` and `org:<B>:settings` differ; A always reads its own; A's update never touches B's entry or row |
+| A query with its WHERE clause removed, as the Worker's role with A set (shared database) | Only A's rows in every table (RLS), not the demo company's or B's |
+| The same query against B's dedicated database, and with no company set at all | 0 rows in every table |
+| Writing a row for B, or a tenants catalog row, as A in either database | Refused by Postgres (42501) |
+| Connecting to a company the user doesn't belong to (company picker) | Refused: the sign-in fails |
+| A token edited to say `org_id` = B | Refused: 401, the signature no longer matches |
+| B's member after B's admin removes them | Refused: 403 on the very next call |
+
+### The other tenancy tests
+
+- `context.test.ts` (prompt 3): a removed member's token is refused on every tool; a demoted admin loses `list_company_members` on the next call, and a promotion applies too; extra `org_id`/`user_id` arguments are ignored; no tool's input schema has a company, tenant or user id; a `list_orders` cursor is refused for another user or company.
+- `names.test.ts` (prompt 3): `tenantKey`, `tenantObjectName` and `TenantEnvelope` always carry the company and refuse parts that could forge another company's prefix.
+- `router.test.ts` (prompt 4): no catalog row means shared; the Worker reads only its own catalog row and can't change it; a company whose database binding is missing gets 503, never the shared database; a shared and a dedicated company use the same tools, and a dedicated company's new order lands in its own database only.
+- `company.test.ts` (prompt 5): settings start as defaults, members can't change them (403), an admin's change clears the KV cache and is seen by the whole company and no other; members can't add or remove anyone; the last admin can't be removed; a removed member is refused on the next call.
+- `tenant-matrix.test.ts` (step 6, kept): every table forces RLS with one strict policy, the Worker's role can't skip it, and the Worker can read only the business tables, `company_settings`, `tenants` and `staging.flat_sales`.
+
+### What these tests don't cover
+
+Single sign-on per company (prompt 6, optional) wasn't built. Durable Objects, queues, Workflows, tasks and events don't exist yet: their names and envelopes come from the helpers tested in `names.test.ts`, and each later step adds its own cross-tenant tests.

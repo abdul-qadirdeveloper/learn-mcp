@@ -17,7 +17,11 @@ export type SignedIn = { token: string; userId: string; orgId: string; email: st
  * member (as an admin's invitation would), and connects to it instead of their
  * personal company. That gives tests two people in the same company.
  */
-export async function signIn(name = "Test User", options: { joinOrgId?: string } = {}): Promise<SignedIn> {
+/**
+ * With `chooseOrgId`, the new user tries to connect to that company WITHOUT
+ * being a member of it (a cross-tenant test): the sign-in is expected to fail.
+ */
+export async function signIn(name = "Test User", options: { joinOrgId?: string; chooseOrgId?: string } = {}): Promise<SignedIn> {
   const browser = new Browser();
 
   const registered = await browser.json("/api/auth/oauth2/register", {
@@ -35,7 +39,9 @@ export async function signIn(name = "Test User", options: { joinOrgId?: string }
   const userId = (signUp.user as { id: string }).id;
 
   let orgId: string;
-  if (options.joinOrgId) {
+  if (options.chooseOrgId) {
+    orgId = options.chooseOrgId;
+  } else if (options.joinOrgId) {
     orgId = options.joinOrgId;
     await env.DB.prepare(`insert into "member" ("id", "organizationId", "userId", "role", "createdAt") values (?, ?, ?, 'member', ?)`)
       .bind(crypto.randomUUID(), orgId, userId, new Date().toISOString())
