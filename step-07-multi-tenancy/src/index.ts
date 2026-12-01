@@ -109,6 +109,10 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
     return forbidden("You are no longer a member of the company this connection is for. Ask its admin to add you again, or reconnect and choose another company.");
   }
 
+  // One line per request saying which company, user and database it used
+  // (never any data), so `npx wrangler tail` shows where each company's queries go.
+  console.log(JSON.stringify({ event: "tenant_resolved", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, role: tenant.role, tier: tenant.tier, database: tenant.databaseBinding }));
+
   const authInfo: AuthInfo = {
     token: bearerToken(request),
     clientId: typeof claims.azp === "string" ? claims.azp : "",
