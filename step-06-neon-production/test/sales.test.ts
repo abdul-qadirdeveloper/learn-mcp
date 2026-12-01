@@ -5,13 +5,15 @@ import { callTool } from "./helpers/mcp";
 import { signIn, type SignedIn } from "./helpers/sign-in";
 
 // These tests call the three sales tools through /mcp, against your real Neon
-// dev branch (DATABASE_URL in .dev.vars), with migrations 0001 to 0004 applied.
-// Without DATABASE_URL they are skipped.
+// dev branch (through the HYPERDRIVE binding, as stockroom_app), with the
+// migrations applied. Without .env they are skipped.
 //
 // Two fresh companies sign in: `seeded` gets a copy of the demo data, `empty`
 // gets nothing. Each test checks that a company sees its own rows and nobody
 // else's. The seeded copy is deleted again afterwards.
-const url = env.DATABASE_URL;
+// The owner role, for the test's own seeding and cleanup only. The tools
+// themselves go through Hyperdrive as stockroom_app, like the deployed Worker.
+const url = env.TEST_OWNER_DATABASE_URL;
 const TABLES_PARENT_FIRST = ["categories", "products", "customers", "orders", "order_items"] as const;
 const COLUMNS: Record<(typeof TABLES_PARENT_FIRST)[number], string> = {
   categories: "category_id, name",

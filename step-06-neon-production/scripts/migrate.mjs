@@ -4,8 +4,11 @@
 //   npm run db:migrate            apply every migration that hasn't run yet
 //   npm run db:migrate:status     list which migrations ran, change nothing
 //
-// It connects to DATABASE_URL: from your shell if set (to target another
-// branch), otherwise from .dev.vars (your dev branch).
+//   npm run db:migrate:production         the same, on your production branch
+//
+// It connects as the OWNER role (DATABASE_URL in .env, or in .env.production
+// with --production; see scripts/owner-env.mjs). Only the owner may change the
+// schema: the Worker's stockroom_app role can't.
 //
 // Every migration that runs is recorded in the schema_migrations table, with a
 // checksum of the file. Next time, files already recorded are skipped, and a
@@ -17,6 +20,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
+import { directUrl, ownerDatabaseUrl, production } from "./owner-env.mjs";
 
 const MIGRATIONS_DIR = "db/migrations";
 // 0001_create_flat_sales.sql: four digits, an underscore, then a short name.
@@ -26,21 +30,9 @@ const LOCK_ID = 5_0001;
 
 const statusOnly = process.argv.includes("--status");
 
-// process.loadEnvFile never overwrites a variable already set in the shell.
-if (existsSync(".dev.vars")) process.loadEnvFile(".dev.vars");
-const url = process.env.DATABASE_URL;
-if (!url) {
-  console.error("DATABASE_URL is not set. Add it to .dev.vars (see .dev.vars.example).");
-  process.exit(1);
-}
-
-// Neon's pooled host ends in -pooler. The pooler shares connections between
-// clients, which suits the Worker's many short connections, but Neon advises
-// running schema changes over a direct connection. The direct host is the same
-// name without -pooler.
-const direct = new URL(url);
-direct.hostname = direct.hostname.replace("-pooler.", ".");
-console.log(`Database: ${direct.hostname} / ${direct.pathname.slice(1)}`);
+// Neon advises running schema changes over a direct connection, not the pooler.
+const direct = directUrl(ownerDatabaseUrl());
+console.log(`Database: ${direct.hostname} / ${direct.pathname.slice(1)}${production ? " (production)" : ""}`);
 
 const files = existsSync(MIGRATIONS_DIR)
   ? readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort()

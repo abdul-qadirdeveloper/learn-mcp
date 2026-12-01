@@ -8,12 +8,13 @@ import { Client } from "pg";
  *     open socket is state: Cloudflare may freeze or move this copy of the
  *     Worker at any moment, and a socket opened for one request can't be used
  *     by another.
- *   - Opening a connection costs a few round trips to the database. That is
- *     fine for now; step 6 puts Hyperdrive in front of Neon, which keeps a warm
- *     pool next to the database. Only the connection string changes then.
+ *   - It is cheap: from step 6 the connection string is Hyperdrive's
+ *     (env.HYPERDRIVE.connectionString), and Hyperdrive answers from a warm
+ *     pool next to the database, so "connecting" is a short hop, not a fresh
+ *     TLS handshake and login to Neon. end() hands the connection back.
  *
  * Pass the connection string in (rather than reading env here), so the caller
- * decides which database to use: DATABASE_URL today, Hyperdrive from step 6.
+ * decides which database to use, and tests can point it elsewhere.
  */
 export async function withDb<T>(connectionString: string, work: (db: Client) => Promise<T>): Promise<T> {
   const db = new Client({ connectionString });

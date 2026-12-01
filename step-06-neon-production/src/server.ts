@@ -15,8 +15,10 @@ import { registerListCompanyMembers } from "./tools/list-company-members";
  * `caller` is the verified user, company and role for THIS request (see
  * auth/caller.ts). Tools receive it from here, never from their arguments.
  *
- * From step 5 the business data is in Neon Postgres (DATABASE_URL), and each
- * tool opens its own short connection (db/client.ts). Sign-in data stays in D1.
+ * The business data is in Neon Postgres, reached through Hyperdrive from step
+ * 6, and each tool opens its own short connection (db/client.ts). Opening one is
+ * cheap now: Hyperdrive hands out an already-open connection from its pool.
+ * Sign-in data stays in D1.
  */
 export function createServer(caller: Caller): McpServer {
   const server = new McpServer({ name: "learn-mcp-step-06", version: "0.6.0" });
@@ -26,9 +28,11 @@ export function createServer(caller: Caller): McpServer {
   registerListCompanyMembers(server, env.DB, caller);
 
   // The sales data (Neon). All three only read, and only the caller's company.
-  registerDescribeSchema(server, env.DATABASE_URL, caller);
-  registerAnswerBusinessQuestion(server, env.DATABASE_URL, caller);
-  registerCompareDesigns(server, env.DATABASE_URL, caller);
+  // Through Hyperdrive, as the stockroom_app role (see wrangler.jsonc).
+  const databaseUrl = env.HYPERDRIVE.connectionString;
+  registerDescribeSchema(server, databaseUrl, caller);
+  registerAnswerBusinessQuestion(server, databaseUrl, caller);
+  registerCompareDesigns(server, databaseUrl, caller);
 
   return server;
 }

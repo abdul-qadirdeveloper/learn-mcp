@@ -6,26 +6,27 @@
 // Your company id is the `id` of your row in Better Auth's `organization`
 // table (step 4). To list the companies in the deployed auth database:
 //
-//   npx wrangler d1 execute learn-mcp-auth --remote --command "select id, name from organization"
+//   npx wrangler d1 execute learn-mcp-auth-step-06 --remote --command "select id, name from organization"
 //
-// It connects to DATABASE_URL like the migration script: from your shell if
-// set, otherwise from .dev.vars. Safe to run twice: rows already there are
-// left alone.
-import { existsSync } from "node:fs";
+// For the deployed server, seed the production branch:
+//
+//   npm run db:seed:production -- <your company id>
+//
+// It connects as the owner role like the migration script (.env, or
+// .env.production with --production), because it reads the demo company's
+// rows, which row-level security hides from the Worker's role. Safe to run
+// twice: rows already there are left alone.
 import pg from "pg";
+import { ownerDatabaseUrl } from "./owner-env.mjs";
 
 const DEMO_ORG = "demo";
-const orgId = process.argv[2];
+const orgId = process.argv.slice(2).find((arg) => !arg.startsWith("--"));
 if (!orgId || orgId === DEMO_ORG) {
   console.error("Usage: npm run db:seed -- <your company id>   (not 'demo')");
   process.exit(1);
 }
 
-if (existsSync(".dev.vars")) process.loadEnvFile(".dev.vars");
-if (!process.env.DATABASE_URL) {
-  console.error("DATABASE_URL is not set. Add it to .dev.vars (see .dev.vars.example).");
-  process.exit(1);
-}
+const databaseUrl = ownerDatabaseUrl();
 
 // Parents before children, so every foreign key finds its row. Because the
 // company is part of every key, the copies keep the demo's ids: customer 3 of
@@ -38,7 +39,7 @@ const TABLES = [
   ["order_items", "order_number, product_id, quantity, unit_price"],
 ];
 
-const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+const db = new pg.Client({ connectionString: databaseUrl });
 await db.connect();
 try {
   // All tables or none: a half-copied company would have orders without lines.

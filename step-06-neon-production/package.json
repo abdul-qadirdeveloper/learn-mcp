@@ -13,7 +13,11 @@
     "auth:migrate:remote": "wrangler d1 migrations apply learn-mcp-auth-step-06 --remote",
     "db:migrate": "node scripts/migrate.mjs",
     "db:migrate:status": "node scripts/migrate.mjs --status",
-    "db:seed": "node scripts/seed-company.mjs"
+    "db:migrate:production": "node scripts/migrate.mjs --production",
+    "db:app-role": "node scripts/app-role.mjs",
+    "db:app-role:production": "node scripts/app-role.mjs --production",
+    "db:seed": "node scripts/seed-company.mjs",
+    "db:seed:production": "node scripts/seed-company.mjs --production"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",

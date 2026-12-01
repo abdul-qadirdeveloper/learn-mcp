@@ -5,6 +5,8 @@ declare global {
   namespace Cloudflare {
     interface Env {
       TEST_MIGRATIONS: D1Migration[];
+      /** The owner role on your dev branch, for test setup only. Empty when .env is missing. */
+      TEST_OWNER_DATABASE_URL: string;
     }
   }
 }

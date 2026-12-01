@@ -1,5 +1,26 @@
+import { existsSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+
+// The Neon tests use your dev branch, from .env (see .env.example):
+//   * the HYPERDRIVE binding connects as stockroom_app, exactly like the Worker;
+//   * TEST_OWNER_DATABASE_URL (the owner role) is only for the tests' own
+//     setup and cleanup, such as copying demo rows into a test company.
+// Without .env (a fresh clone) the Neon tests are skipped, and the binding gets
+// an address that is never used, because the binding itself must exist.
+// (A HYPERDRIVE string already set in your shell is replaced here, so the
+// tests always use the dev branch from .env.)
+const dotEnv = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
+const appUrl = dotEnv.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE;
+const ownerUrl = dotEnv.DATABASE_URL;
+const neonReady = Boolean(appUrl && ownerUrl);
+
+// The plugin reads the local Hyperdrive string from the environment, as
+// `wrangler dev` does (it doesn't read .env itself), and refuses to start without one.
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = neonReady
+  ? appUrl
+  : "postgresql://unused:unused@127.0.0.1:1/unused";
 
 // Read the D1 migrations here (in Node), so test/apply-migrations.ts can apply
 // them inside the Workers runtime before the tests run. The tests then use the
@@ -19,6 +40,7 @@ export default defineConfig({
           // Fixed test values, so the tests never depend on your own .dev.vars.
           BETTER_AUTH_URL: "http://localhost:8787",
           BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
+          TEST_OWNER_DATABASE_URL: neonReady ? ownerUrl! : "",
         },
       },
     }),
