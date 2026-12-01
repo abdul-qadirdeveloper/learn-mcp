@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../../src/db/client";
 import { databaseUrlFor, placementOf, TenantDatabaseUnavailable } from "../../src/db/router";
 import { callTool, postMcp, readBody } from "../helpers/mcp";
-import { ownerCounts, removeCompany, seedCompany } from "../helpers/seed";
+import { emptyCounts, ownerCounts, removeCompany, seedCompany } from "../helpers/seed";
 import { signIn, type SignedIn } from "../helpers/sign-in";
 
 /**
@@ -126,10 +126,10 @@ describe.skipIf(!ownerUrl || !enterpriseOwnerUrl)("shared and dedicated tenants 
     });
     expect(created.result?.isError).toBeFalsy();
     expect((await ownerCounts(enterpriseOwnerUrl, dedicated.orgId)).orders).toBe(before.orders + 1);
-    expect(await ownerCounts(ownerUrl, dedicated.orgId)).toEqual({ categories: 0, products: 0, customers: 0, orders: 0, order_items: 0 });
+    expect(await ownerCounts(ownerUrl, dedicated.orgId)).toEqual(emptyCounts());
   });
 
   it("the shared company's rows never reach the dedicated database", async () => {
-    expect(await ownerCounts(enterpriseOwnerUrl, shared.orgId)).toEqual({ categories: 0, products: 0, customers: 0, orders: 0, order_items: 0 });
+    expect(await ownerCounts(enterpriseOwnerUrl, shared.orgId)).toEqual(emptyCounts());
   });
 });

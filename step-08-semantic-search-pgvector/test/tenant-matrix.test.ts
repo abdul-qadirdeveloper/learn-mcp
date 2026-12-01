@@ -32,7 +32,7 @@ const B_ONLY = { name: "Brightline Only Store", email: "only@brightline-only.exa
 
 // Vite inlines the source files as text at build time, so this works inside the Workers runtime.
 const sources = import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-const TABLE_REF = /\b(?:from|join|update)\s+(?:categories|products|customers|orders|order_items)\b/gi;
+const TABLE_REF = /\b(?:from|join|update)\s+(?:categories|products|customers|orders|order_items|policy_documents|policy_passages)\b/gi;
 // org_id = $1 (the caller's company), or org_id = <alias>.org_id (a join or
 // subquery tied to a row that is itself filtered).
 const ORG_COMPARISON = /\b(?:\w+\.)?org_id\s*=\s*(?:\$1\b|\w+\.org_id\b)/gi;
@@ -266,7 +266,9 @@ describe.skipIf(!ownerUrl)("data matrix", () => {
     for (const who of ["a", "b"] as const) {
       const schema = await call(who, "describe_schema");
       const counts = Object.fromEntries((schema.structuredContent!.tables as { name: string; rowsInYourCompany: number }[]).map((t) => [t.name, t.rowsInYourCompany]));
-      expect(counts).toEqual(truth[who]);
+      // describe_schema covers the five sales tables; the policy tables (step 8) are reached through the search tools.
+      const salesTruth = Object.fromEntries(Object.entries(truth[who]).filter(([table]) => !table.startsWith("policy_")));
+      expect(counts).toEqual(salesTruth);
 
       const orders = await call(who, "list_orders", { limit: 50 });
       expect(orders.structuredContent!.total_matching).toBe(truth[who].orders);

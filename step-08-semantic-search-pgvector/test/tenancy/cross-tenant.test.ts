@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../../src/db/client";
 import { tenantKey } from "../../src/tenant";
 import { callTool, postMcp, readBody, type ToolResponse } from "../helpers/mcp";
-import { ownerCounts, removeCompany, seedCompany } from "../helpers/seed";
+import { emptyCounts, ownerCounts, removeCompany, seedCompany } from "../helpers/seed";
 import { signIn, type SignedIn } from "../helpers/sign-in";
 
 /**
@@ -121,10 +121,11 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
     const truthA = await ownerCounts(sharedOwner, a.orgId);
     const schema = await callTool(a.token, "describe_schema");
     const rows = Object.fromEntries((schema.result?.structuredContent?.tables as { name: string; rowsInYourCompany: number }[]).map((t) => [t.name, t.rowsInYourCompany]));
-    expect(rows).toEqual(truthA);
+    // describe_schema covers the five sales tables; the policy tables (step 8) are reached through the search tools.
+    expect(rows).toEqual(Object.fromEntries(Object.entries(truthA).filter(([t]) => !t.startsWith("policy_"))));
     expect(await ownerCounts(dedicatedOwner, b.orgId)).toEqual(before);
     // And nothing of A's ever landed in B's database, or of B's in the shared one.
-    const empty = { categories: 0, products: 0, customers: 0, orders: 0, order_items: 0 };
+    const empty = emptyCounts();
     expect(await ownerCounts(dedicatedOwner, a.orgId)).toEqual(empty);
     expect(await ownerCounts(sharedOwner, b.orgId)).toEqual(empty);
   }, SLOW);
@@ -193,7 +194,7 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
   const noWhere = async (db: Client) =>
     Object.fromEntries(
       await Promise.all(
-        ["categories", "products", "customers", "orders", "order_items", "company_settings", "tenants"].map(async (t) => [t, (await db.query<{ n: number }>(`select count(*)::int as n from ${t}`)).rows[0]!.n]),
+        ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "company_settings", "tenants"].map(async (t) => [t, (await db.query<{ n: number }>(`select count(*)::int as n from ${t}`)).rows[0]!.n]),
       ),
     );
 
@@ -206,7 +207,7 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
   });
 
   it("the same query as A against B's dedicated database sees nothing, and with no company set, nothing at all", async () => {
-    const zero = { categories: 0, products: 0, customers: 0, orders: 0, order_items: 0, company_settings: 0, tenants: 0 };
+    const zero = { ...emptyCounts(), company_settings: 0, tenants: 0 };
     expect(await asWorker(env.HYPERDRIVE_ENTERPRISE.connectionString, a.orgId, noWhere)).toEqual(zero);
     expect(await asWorker(env.HYPERDRIVE_ENTERPRISE.connectionString, null, noWhere)).toEqual(zero);
     expect(await asWorker(env.HYPERDRIVE.connectionString, null, noWhere)).toEqual(zero);

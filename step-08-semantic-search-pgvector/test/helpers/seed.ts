@@ -4,7 +4,9 @@ import { withDb } from "../../src/db/client";
 // because they copy the demo company's rows, which row-level security hides
 // from the Worker's stockroom_app role. The tools under test never use this.
 
-export const BUSINESS_TABLES = ["categories", "products", "customers", "orders", "order_items"] as const;
+// Parents before children. Step 8 adds the policy documents and their passages
+// (with embeddings), under the same forced row-level security.
+export const BUSINESS_TABLES = ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages"] as const;
 export type BusinessTable = (typeof BUSINESS_TABLES)[number];
 
 const COLUMNS: Record<BusinessTable, string> = {
@@ -13,6 +15,8 @@ const COLUMNS: Record<BusinessTable, string> = {
   customers: "customer_id, name, email, city",
   orders: "order_number, customer_id, order_date",
   order_items: "order_number, product_id, quantity, unit_price",
+  policy_documents: "document_id, title, version",
+  policy_passages: "document_id, line, content, embedding, embedding_model",
 };
 
 /** Copies the demo company's sales into `orgId` (parents first), like scripts/seed-company.mjs. */
@@ -47,4 +51,9 @@ export function ownerCounts(ownerUrl: string, orgId: string): Promise<Record<Bus
     }
     return counts;
   });
+}
+
+/** Zero rows in every business table: what a company has in a database it doesn't live in. */
+export function emptyCounts(): Record<BusinessTable, number> {
+  return Object.fromEntries(BUSINESS_TABLES.map((t) => [t, 0])) as Record<BusinessTable, number>;
 }
