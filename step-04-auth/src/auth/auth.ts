@@ -152,6 +152,10 @@ function createAuth() {
       organization({
         // The person who creates a company becomes its admin (instead of Better Auth's default "owner").
         creatorRole: "admin",
+        // Sign-up doesn't verify email addresses yet, so anyone could create an
+        // account as bob@client.com and accept an invitation meant for Bob, which
+        // would put them inside Bob's company. Only a verified email may accept.
+        requireEmailVerificationOnInvitation: true,
       }),
     ],
   });

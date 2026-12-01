@@ -28,27 +28,43 @@ const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
 
 export const fetchClientMetadataResource: ClientMetadataResourceFetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
+  // Better Auth turns any failure here into one generic message for the app,
+  // so log what really happened (the URL is public: it's the app's client_id).
+  try {
+    const response = await fetchChecked(url, init);
+    console.log(JSON.stringify({ event: "cimd_fetch", url: url.href, status: response.status, contentType: response.headers.get("content-type") }));
+    return response;
+  } catch (error) {
+    console.error(JSON.stringify({ event: "cimd_fetch_failed", url: url.href, error: String(error) }));
+    throw error;
+  }
+};
 
+async function fetchChecked(url: URL, init: RequestInit | undefined): Promise<Response> {
   if (url.protocol !== "https:") throw new Error("Client metadata must be fetched over HTTPS.");
   if (url.username || url.password) throw new Error("Client metadata URLs must not contain credentials.");
   if (url.port && url.port !== "443") throw new Error("Client metadata must be served on the standard HTTPS port.");
-  if (BLOCKED_HOST.test(url.hostname) || IP_LITERAL.test(url.hostname)) {
+  // "localhost." (with a trailing dot) is the same name as "localhost", so drop the dot before checking.
+  const hostname = url.hostname.replace(/\.+$/, "");
+  if (BLOCKED_HOST.test(hostname) || IP_LITERAL.test(hostname)) {
     throw new Error("Client metadata must be served from a public hostname, not an IP address or local name.");
   }
 
+  // Stop at our own time limit, or earlier if Better Auth gives up first.
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const response = await fetch(url, {
     ...init,
     method: "GET",
     redirect: "manual", // (3) never follow a redirect to somewhere else
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
   });
   if (response.status >= 300 && response.status < 400) {
-    throw new Error("Client metadata URLs must not redirect.");
+    throw new Error(`Client metadata URLs must not redirect (HTTP ${response.status} to ${response.headers.get("location") ?? "?"}).`);
   }
 
   const body = await readAtMost(response, MAX_BYTES);
   return new Response(body, { status: response.status, headers: response.headers });
-};
+}
 
 /** Reads the body in chunks and stops past `limit`, so a huge response can't exhaust the Worker's memory. */
 async function readAtMost(response: Response, limit: number): Promise<Uint8Array> {

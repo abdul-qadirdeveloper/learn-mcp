@@ -180,16 +180,35 @@ document.getElementById("continue").addEventListener("click", async () => {
 
 const CONSENT_BODY = `
 <p><strong id="client"></strong> wants to use your Stockroom notes.</p>
+<p id="verified" hidden></p>
+<p>If you allow it, you'll be sent back to: <code id="redirect"></code></p>
 <p>It asks for: <code id="scopes"></code></p>
+<p id="unverified" hidden><strong>This app registered itself, so its name has not been checked.</strong> Only allow it if you started this connection yourself and the address above belongs to the app you expect (for example claude.ai or chatgpt.com).</p>
 <button id="allow" type="button">Allow</button>
 <button id="deny" type="button" class="secondary">Deny</button>
 `;
 
+// Anyone can register an app here (Dynamic Client Registration) and call it
+// "Claude", so the name alone proves nothing. What can't be faked is where the
+// approval is sent (the redirect URI, which Better Auth matches exactly) and, for
+// a CIMD app, the domain its client_id was fetched from. So we show both.
 const CONSENT_SCRIPT = `
 const params = new URLSearchParams(location.search);
-const clientId = params.get("client_id") || "";
+// Use a value only if it appears exactly once, so a repeated parameter can't show one value and send another.
+function single(name) { const all = params.getAll(name); return all.length === 1 ? all[0] : ""; }
+function hostOf(value) { try { return new URL(value).host; } catch { return ""; } }
+const clientId = single("client_id");
 document.getElementById("client").textContent = clientId;
-document.getElementById("scopes").textContent = params.get("scope") || "(default)";
+document.getElementById("redirect").textContent = hostOf(single("redirect_uri")) || "(the address the app registered)";
+document.getElementById("scopes").textContent = single("scope") || "(default)";
+// A CIMD client_id is an https URL that we fetched the app's details from, so its domain is real.
+const cimdHost = clientId.startsWith("https://") ? hostOf(clientId) : "";
+if (cimdHost) {
+  document.getElementById("verified").textContent = "Identified by its domain: " + cimdHost;
+  document.getElementById("verified").hidden = false;
+} else {
+  document.getElementById("unverified").hidden = false;
+}
 // Show the app's registered name instead of its raw client_id when we can.
 call("/oauth2/public-client?client_id=" + encodeURIComponent(clientId))
   .then((client) => { if (client.client_name) document.getElementById("client").textContent = client.client_name; })

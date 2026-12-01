@@ -6,6 +6,11 @@
   // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
   "compatibility_date": "2026-11-30",
   "observability": { "enabled": true },
+  // Sign-in only works on BETTER_AUTH_URL (the workers.dev URL below), so keep
+  // that on, but switch off per-version preview URLs: each would be another live
+  // copy of the auth server, on another hostname, with the same database and secret.
+  "workers_dev": true,
+  "preview_urls": false,
   // Public settings. Secrets (BETTER_AUTH_SECRET) are never here: they go in
   // .dev.vars locally and `npx wrangler secret put` for the deployed Worker.
   "vars": {
