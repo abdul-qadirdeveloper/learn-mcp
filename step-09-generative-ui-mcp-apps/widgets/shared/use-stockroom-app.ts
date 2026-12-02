@@ -14,12 +14,15 @@ export interface StockroomApp<T> {
   app: App | null;
   /** The tool's structuredContent, or null until the host sends the result. */
   data: T | null;
+  /** The arguments the model called the tool with (for follow-up calls such as the next page). */
+  input: Record<string, unknown> | null;
   /** A recoverable error to show: the tool failed, or the bridge didn't connect. */
   error: string | null;
 }
 
 export function useStockroomApp<T>(name: string): StockroomApp<T> {
   const [data, setData] = useState<T | null>(null);
+  const [input, setInput] = useState<Record<string, unknown> | null>(null);
   const [toolError, setToolError] = useState<string | null>(null);
 
   const { app, error } = useApp({
@@ -27,6 +30,7 @@ export function useStockroomApp<T>(name: string): StockroomApp<T> {
     capabilities: {},
     // Handlers must be set before the app connects, or the first result is missed.
     onAppCreated: (created) => {
+      created.ontoolinput = (params) => setInput(params.arguments ?? {});
       created.ontoolresult = (result) => {
         if (result.isError) {
           setToolError(firstText(result.content) ?? "The tool returned an error.");
@@ -57,7 +61,7 @@ export function useStockroomApp<T>(name: string): StockroomApp<T> {
     };
   }, [app]);
 
-  return { app, data, error: toolError ?? (error ? error.message : null) };
+  return { app, data, input, error: toolError ?? (error ? error.message : null) };
 }
 
 /** The first text block of a tool result, used for error messages. */

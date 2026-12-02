@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "npm run build:widgets && wrangler dev",
     "deploy": "npm run build:widgets && wrangler deploy",
-    "typecheck": "npm run build:widgets && wrangler types && tsc && tsc -p test && tsc -p widgets",
+    "typecheck": "npm run build:widgets && wrangler types && tsc && tsc -p test && tsc -p widgets && tsc -p preview",
     "test": "npm run build:widgets && vitest run",
     "auth:generate": "auth generate --config better-auth.schema.ts --output migrations/0001_better_auth.sql",
     "auth:migrate:local": "wrangler d1 migrations apply learn-mcp-auth-step-09 --local",
@@ -29,7 +29,8 @@
     "eval:retrieval:ci": "node scripts/eval-retrieval.mjs --model=test",
     "tenant:set-tier": "node scripts/set-tier.mjs",
     "tenant:set-tier:production": "node scripts/set-tier.mjs --production",
-    "build:widgets": "node scripts/build-widgets.mjs"
+    "build:widgets": "node scripts/build-widgets.mjs",
+    "widgets:preview": "npm run build:widgets && vite --config preview/vite.config.mjs"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",

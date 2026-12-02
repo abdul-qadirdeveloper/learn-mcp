@@ -5,6 +5,8 @@ import { forTenant } from "../db/tenant";
 import { decodeCursor, encodeCursor } from "../sales/cursor";
 import { dateRange, dateRangeProblem } from "../sales/filters";
 import { toolError, withErrorHandling } from "./errors";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import { WIDGETS } from "../widgets";
 
 const inputSchema = z.object({
   ...dateRange,
@@ -101,7 +103,11 @@ const COUNT_SQL = `
 type OrderRow = z.infer<typeof orderSchema>;
 
 export function registerListOrders(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
-  server.registerTool(
+  // Step 9: registerAppTool is server.registerTool plus the MCP Apps link.
+  // _meta.ui.resourceUri tells the host to show the OrdersTable widget with
+  // this tool's result; hosts without MCP Apps ignore it and show the text.
+  registerAppTool(
+    server,
     "list_orders",
     {
       title: "List orders",
@@ -110,6 +116,7 @@ export function registerListOrders(server: McpServer, databaseUrl: string, tenan
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.ordersTable.uri } },
     },
     withErrorHandling("list_orders", async (input: Input) => {
       const { from, to, customer, product, limit, cursor } = input;
