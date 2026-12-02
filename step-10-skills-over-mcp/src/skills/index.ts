@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { SkillsExtension, type SkillSource } from "@modelcontextprotocol/server/ext/skills";
 import type { TenantContext } from "../tenant";
+import { companyPlaybookSkill } from "./company-playbook";
 import { SKILL_BASE_URI, sharedSkills, type ServedSkill } from "./shared";
 
 /**
@@ -45,9 +46,16 @@ function skillSource(load: () => Promise<ServedSkill[]>): SkillSource {
   };
 }
 
-export function registerSkills(server: McpServer, _tenant: TenantContext): void {
+/**
+ * The shared skills (the same for everyone) plus this company's playbook.
+ * The tenant comes from the verified token (server.ts), never from a request
+ * parameter: skills/list and skills/get take no company, and a skill URI names
+ * no company, so there is nothing a caller could change to see another one.
+ */
+export function registerSkills(server: McpServer, kv: KVNamespace, databaseUrl: string, tenant: TenantContext): void {
+  const load = async () => [...(await sharedSkills()), await companyPlaybookSkill(kv, databaseUrl, tenant)];
   const extension = new SkillsExtension({
-    source: skillSource(sharedSkills),
+    source: skillSource(load),
     baseUri: SKILL_BASE_URI,
     cacheHint: CACHE_HINT,
   });

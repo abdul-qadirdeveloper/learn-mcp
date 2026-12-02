@@ -5,6 +5,7 @@ import { withDb } from "../../src/db/client";
 import { tenantKey } from "../../src/tenant";
 import { WIDGETS } from "../../src/widgets";
 import { callTool, postMcp, readBody, type ToolResponse } from "../helpers/mcp";
+import { getSkill, listSkills, readFile } from "../helpers/skills";
 import { emptyCounts, ownerCounts, removeCompany, seedCompany } from "../helpers/seed";
 import { signIn, type SignedIn } from "../helpers/sign-in";
 
@@ -58,7 +59,9 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
     });
     // B's settings: a value A never has.
     expect((await callTool(b.token, "update_company_settings", { currency: "AED", sales_threshold: 4242 })).result?.isError).toBeFalsy();
-    markers = [b.orgId, B_ONLY.name, B_ONLY.email, b.email, bMember.email, "SO-99999", "Brightline's company", "4242", "AED"];
+    // Step 10: B's playbook, with terms and a target A never has.
+    expect((await callTool(b.token, "update_company_playbook", { monthly_revenue_target: 777777, product_terms: "Brightline terms: net 77 days" })).result?.isError).toBeFalsy();
+    markers = [b.orgId, B_ONLY.name, B_ONLY.email, b.email, bMember.email, "SO-99999", "Brightline's company", "4242", "AED", "777,777", "net 77 days"];
   }, SLOW);
 
   afterAll(async () => {
@@ -68,6 +71,7 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
       withDb(sharedOwner, (db) => db.query("delete from tenants where org_id = $1", [b?.orgId])),
       withDb(sharedOwner, (db) => db.query("delete from company_settings where org_id = $1", [a?.orgId])),
       withDb(dedicatedOwner, (db) => db.query("delete from company_settings where org_id = $1", [b?.orgId])),
+      withDb(dedicatedOwner, (db) => db.query("delete from company_playbooks where org_id = $1", [b?.orgId])),
     ]);
   }, SLOW);
 
@@ -85,7 +89,7 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
     const list = (await readBody(await postMcp(a.token, "tools/list"))) as unknown as { result: { tools: ToolInfo[] } };
     // Tools that need specific input get their own tests below. Any NEW tool
     // must be added here or there, so it can't skip the suite by accident.
-    const ownTests = new Set(["create_order", "invite_member", "remove_member", "update_company_settings"]);
+    const ownTests = new Set(["create_order", "invite_member", "remove_member", "update_company_settings", "update_company_playbook"]);
     let calls = 0;
     for (const tool of list.result.tools) {
       if (ownTests.has(tool.name)) continue;
@@ -147,11 +151,14 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
     for (const method of ["resources/list", "resources/templates/list", "prompts/list"]) {
       const body = await readBody(await postMcp(a.token, method));
       expectNothingOfB(method, body);
-      const items = Object.values((body.result ?? {}) as Record<string, unknown>).find(Array.isArray) as { uri?: string }[] | undefined;
+      const items = Object.values((body.result ?? {}) as Record<string, unknown>).find(Array.isArray) as { uri?: string; uriTemplate?: string }[] | undefined;
       // Step 9: the widget pages (ui://stockroom/...) are the only resources.
-      // They are the same for every company and carry no data.
+      // They are the same for every company and carry no data. Step 10: the
+      // skills extension adds one skill:// template; the skills themselves
+      // are checked in their own test below.
       const expected = method === "resources/list" ? Object.values(WIDGETS).map((w) => w.uri).sort() : [];
-      expect((items ?? []).map((i) => i.uri).sort(), method).toEqual(expected);
+      const listed = (items ?? []).map((i) => i.uri ?? i.uriTemplate ?? "").filter((uri) => !uri.startsWith("skill://"));
+      expect(listed.sort(), method).toEqual(expected);
     }
     const guesses = [`notes://${b.orgId}/1`, `org://${b.orgId}/settings`, `stockroom://orders/SO-99999`, `ui://${b.orgId}/dashboard`];
     for (const uri of guesses) {
@@ -165,6 +172,25 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
     const prompt = await readBody(await postMcp(a.token, "prompts/get", { name: "company_report", arguments: { org_id: b.orgId } }, "company_report"));
     expect(prompt.error).toBeDefined();
   });
+
+  // ---------- skills (step 10) ----------
+
+  it("skills: A's list, entries and files hold nothing of B's playbook, and are cached privately", async () => {
+    const list = await listSkills(a.token);
+    expect(list.result?.cacheScope).toBe("private");
+    expectNothingOfB("skills/list", list);
+    for (const skill of list.result?.skills ?? []) {
+      const got = await getSkill(a.token, skill.uri);
+      expect(got.result?.cacheScope, skill.uri).toBe("private");
+      expectNothingOfB(`skills/get ${skill.uri}`, got);
+      for (const file of skill.resources) expectNothingOfB(`resources/read ${file.uri}`, await readFile(a.token, file.uri));
+    }
+    // The playbook is at the same URI for both companies, but its bytes differ.
+    const playbook = "skill://stockroom/company-playbook/SKILL.md";
+    const [aEntry, bEntry] = await Promise.all([getSkill(a.token, playbook), getSkill(b.token, playbook)]);
+    expect(aEntry.result?.skill.resources[0]?.digest).not.toBe(bEntry.result?.skill.resources[0]?.digest);
+    expect((await readFile(b.token, playbook)).result?.contents[0]?.text).toContain("net 77 days");
+  }, SLOW);
 
   // ---------- KV keys ----------
 

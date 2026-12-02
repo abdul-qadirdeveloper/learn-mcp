@@ -19,6 +19,7 @@ import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerWidgetResources } from "./widgets";
 import { registerSkills } from "./skills";
+import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -73,8 +74,11 @@ export function createServer(tenant: TenantContext): McpServer {
   registerOpenOrderForm(server, databaseUrl, tenant);
 
   // Step 10: Skills over MCP. Know-how served next to the tools it uses: the
-  // shared monthly-sales-review skill (skills/) for every company.
-  registerSkills(server, tenant);
+  // shared monthly-sales-review skill (skills/) for every company, plus a
+  // company-playbook skill built from this company's own playbook in Neon,
+  // which its admins change with update_company_playbook.
+  registerSkills(server, env.CONFIG, databaseUrl, tenant);
+  registerUpdateCompanyPlaybook(server, databaseUrl, tenant);
 
   return server;
 }
