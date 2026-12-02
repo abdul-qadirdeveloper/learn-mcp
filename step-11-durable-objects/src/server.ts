@@ -20,6 +20,7 @@ import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerWidgetResources } from "./widgets";
 import { registerSkills } from "./skills";
 import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
+import { registerDraftOrderTools } from "./tools/draft-order";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -79,6 +80,10 @@ export function createServer(tenant: TenantContext): McpServer {
   // which its admins change with update_company_playbook.
   registerSkills(server, env.CONFIG, databaseUrl, tenant);
   registerUpdateCompanyPlaybook(server, databaseUrl, tenant);
+
+  // Step 11: a draft order built over several messages, kept in the user's own
+  // UserState Durable Object (src/state/), then saved once with submit_draft.
+  registerDraftOrderTools(server, databaseUrl, tenant);
 
   return server;
 }

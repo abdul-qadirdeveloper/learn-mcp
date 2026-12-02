@@ -59,6 +59,25 @@ function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** The order's date: the one given, or today. Shared with submit_draft (step 11). */
+export function checkOrderDate(orderDate: string | null | undefined): string {
+  const date = orderDate ?? todayUtc();
+  // Allow one day ahead: the user's "today" may already be tomorrow in UTC.
+  const latestAllowed = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  if (date > latestAllowed) throw new InputProblem(`order_date ${date} is in the future. Use today's date or an earlier one.`);
+  return date;
+}
+
+/** The text summary of a saved order, for the model. */
+export function describeOrder(verb: string, order: CreatedOrder): string {
+  return [
+    `${verb} order ${order.order_number} on ${order.order_date} for ${order.customer} (${order.customer_email}), total $${order.total.toFixed(2)}:`,
+    ...order.items.map((i) => `  ${i.quantity} x ${i.product} at $${i.unit_price.toFixed(2)} = $${i.line_total.toFixed(2)}`),
+  ].join("\n");
+}
+
+export { outputSchema as orderSchema, type CreatedOrder };
+
 export function registerCreateOrder(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
   server.registerTool(
     "create_order",
@@ -75,18 +94,9 @@ export function registerCreateOrder(server: McpServer, databaseUrl: string, tena
     withErrorHandling(
       "create_order",
       async ({ customer, items, order_date }: Input) => {
-        const orderDate = order_date ?? todayUtc();
-        // Allow one day ahead: the user's "today" may already be tomorrow in UTC.
-        const latestAllowed = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-        if (orderDate > latestAllowed) throw new InputProblem(`order_date ${orderDate} is in the future. Use today's date or an earlier one.`);
-
+        const orderDate = checkOrderDate(order_date);
         const order = await forTenant({ tenant, databaseUrl }, (db) => insertOrder(db, tenant.orgId, customer, items, orderDate));
-
-        const text = [
-          `Created order ${order.order_number} on ${order.order_date} for ${order.customer} (${order.customer_email}), total $${order.total.toFixed(2)}:`,
-          ...order.items.map((i) => `  ${i.quantity} x ${i.product} at $${i.unit_price.toFixed(2)} = $${i.line_total.toFixed(2)}`),
-        ].join("\n");
-        return { content: [{ type: "text", text }], structuredContent: order };
+        return { content: [{ type: "text", text: describeOrder("Created", order) }], structuredContent: order };
       },
       { writes: true, tenant },
     ),
@@ -99,27 +109,33 @@ export function registerCreateOrder(server: McpServer, databaseUrl: string, tena
  * order AND all its lines are. Row-level security also refuses (WITH CHECK)
  * any row whose org_id isn't the tenant's company.
  */
-async function insertOrder(db: Client, orgId: string, customer: string, items: Input["items"], orderDate: string): Promise<CreatedOrder> {
+export async function insertOrder(
+  db: Client,
+  orgId: string,
+  customer: string,
+  items: ReadonlyArray<{ product: string; quantity: number }>,
+  orderDate: string,
+  draftId?: string,
+): Promise<CreatedOrder & { already_submitted?: true }> {
   // One order at a time per company, until COMMIT: two orders created at the
   // same moment would otherwise both read the same "highest number" below.
   // A transaction-level lock is released at COMMIT or ROLLBACK by itself, which
   // is what Hyperdrive's transaction pooling needs.
   await db.query("select pg_advisory_xact_lock(hashtextextended('create_order:' || $1, 0))", [orgId]);
 
-  const buyer = await findCustomer(db, orgId, customer);
-
-  const names = items.map((i) => i.product.toLowerCase());
-  const { rows: products } = await db.query<{ product_id: number; name: string; key: string }>(
-    `select product_id, name, lower(name) as key from products where org_id = $1 and lower(name) = any($2::text[])`,
-    [orgId, names],
-  );
-  const missing = items.filter((i) => !products.some((p) => p.key === i.product.toLowerCase())).map((i) => i.product);
-  if (missing.length > 0) {
-    throw new InputProblem(
-      `No product named ${missing.map((m) => `"${m}"`).join(", ")} in this company's catalog. Nothing was saved. ` +
-        `Use exact product names (get_sales_summary with group_by "product" lists them), or ask the user which product they mean.`,
+  // Step 11: a draft that was already saved (the draft wasn't cleared after an
+  // earlier submit) returns that order instead of creating a second one. The
+  // lock above makes this check and the insert below one step.
+  if (draftId) {
+    const { rows: [saved] } = await db.query<{ order_number: string }>(
+      `select order_number from orders where org_id = $1 and draft_id = $2`,
+      [orgId, draftId],
     );
+    if (saved) return { ...(await readOrder(db, orgId, saved.order_number)), already_submitted: true };
   }
+
+  const buyer = await findCustomer(db, orgId, customer);
+  const products = await findProducts(db, orgId, items.map((i) => i.product));
 
   const { rows: [{ last }] } = await db.query<{ last: number }>(
     `select coalesce(max(substring(order_number from 4)::int), 0) as last from orders where org_id = $1`,
@@ -128,11 +144,12 @@ async function insertOrder(db: Client, orgId: string, customer: string, items: I
   if (last >= MAX_ORDER_NUMBER) throw new Error("Order numbers are used up (SO-99999).");
   const orderNumber = `SO-${String(last + 1).padStart(5, "0")}`;
 
-  await db.query(`insert into orders (org_id, order_number, customer_id, order_date) values ($1, $2, $3, $4::date)`, [
+  await db.query(`insert into orders (org_id, order_number, customer_id, order_date, draft_id) values ($1, $2, $3, $4::date, $5)`, [
     orgId,
     orderNumber,
     buyer.customer_id,
     orderDate,
+    draftId ?? null,
   ]);
 
   // unit_price is COPIED from the product's list price right now, in SQL, as
@@ -160,8 +177,47 @@ async function insertOrder(db: Client, orgId: string, customer: string, items: I
   return { order_number: orderNumber, order_date: orderDate, customer: buyer.name, customer_email: buyer.email, items: lines, total };
 }
 
+/**
+ * Finds every named product in this company's catalog (case doesn't matter),
+ * or throws an InputProblem naming the ones that don't exist.
+ * Shared with add_to_draft (step 11).
+ */
+export async function findProducts(db: Client, orgId: string, names: readonly string[]) {
+  const { rows: products } = await db.query<{ product_id: number; name: string; key: string }>(
+    `select product_id, name, lower(name) as key from products where org_id = $1 and lower(name) = any($2::text[])`,
+    [orgId, names.map((n) => n.toLowerCase())],
+  );
+  const missing = names.filter((n) => !products.some((p) => p.key === n.toLowerCase()));
+  if (missing.length > 0) {
+    throw new InputProblem(
+      `No product named ${missing.map((m) => `"${m}"`).join(", ")} in this company's catalog. Nothing was saved. ` +
+        `Use exact product names (get_sales_summary with group_by "product" lists them), or ask the user which product they mean.`,
+    );
+  }
+  return products;
+}
+
+/** An order already saved, read back with its lines (for a draft submitted twice). */
+async function readOrder(db: Client, orgId: string, orderNumber: string): Promise<CreatedOrder> {
+  const { rows: [head] } = await db.query<{ order_date: string; customer: string; customer_email: string }>(
+    `select to_char(o.order_date, 'YYYY-MM-DD') as order_date, c.name as customer, c.email as customer_email
+     from orders o join customers c on c.org_id = o.org_id and c.customer_id = o.customer_id
+     where o.org_id = $1 and o.order_number = $2`,
+    [orgId, orderNumber],
+  );
+  if (!head) throw new Error("A saved order could not be read back.");
+  const { rows: lines } = await db.query<{ product: string; quantity: number; unit_price: number; line_total: number }>(
+    `select p.name as product, i.quantity, i.unit_price::float8 as unit_price, round(i.quantity * i.unit_price, 2)::float8 as line_total
+     from order_items i join products p on p.org_id = i.org_id and p.product_id = i.product_id
+     where i.org_id = $1 and i.order_number = $2 order by p.name`,
+    [orgId, orderNumber],
+  );
+  const total = Math.round(lines.reduce((sum, l) => sum + l.line_total, 0) * 100) / 100;
+  return { order_number: orderNumber, ...head, items: lines, total };
+}
+
 /** Finds exactly one customer of this company by exact email, or by exact name if only one has it. */
-async function findCustomer(db: Client, orgId: string, customer: string) {
+export async function findCustomer(db: Client, orgId: string, customer: string) {
   const { rows } = await db.query<{ customer_id: number; name: string; email: string }>(
     `select customer_id, name, email from customers
      where org_id = $1 and (lower(email) = lower($2) or lower(name) = lower($2))
