@@ -4,6 +4,8 @@ import type { TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
 import { dateRange, dateRangeProblem } from "../sales/filters";
 import { toolError, withErrorHandling } from "./errors";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import { WIDGETS } from "../widgets";
 
 const GROUPINGS = ["month", "product", "customer"] as const;
 type Grouping = (typeof GROUPINGS)[number];
@@ -95,7 +97,9 @@ const TOTALS_SQL = `${LINES_CTE}
 type GroupRow = z.infer<typeof groupSchema> & { group_count: number };
 
 export function registerGetSalesSummary(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
-  server.registerTool(
+  // Step 9: shows the SalesChart widget with the result (see list-orders.ts).
+  registerAppTool(
+    server,
     "get_sales_summary",
     {
       title: "Summarize sales",
@@ -104,6 +108,7 @@ export function registerGetSalesSummary(server: McpServer, databaseUrl: string, 
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.salesChart.uri } },
     },
     withErrorHandling("get_sales_summary", async ({ group_by, from, to, limit }: Input) => {
       const rangeProblem = dateRangeProblem(from, to);

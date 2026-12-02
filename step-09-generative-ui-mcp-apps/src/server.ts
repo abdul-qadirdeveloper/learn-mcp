@@ -16,6 +16,7 @@ import { registerInviteMember, registerRemoveMember } from "./tools/members";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
+import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerWidgetResources } from "./widgets";
 
 /**
@@ -67,6 +68,8 @@ export function createServer(tenant: TenantContext): McpServer {
 
   // Step 9: MCP Apps widgets, served as ui:// resources (src/widgets/).
   registerWidgetResources(server);
+  // The order form only reads; the widget calls create_order (above) itself.
+  registerOpenOrderForm(server, databaseUrl, tenant);
 
   return server;
 }

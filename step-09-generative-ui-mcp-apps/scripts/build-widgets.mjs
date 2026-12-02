@@ -26,8 +26,12 @@ for (const entry of await readdir(widgetsDir, { withFileTypes: true })) {
   if (html) names.push(entry.name);
 }
 
-await rm(outDir, { recursive: true, force: true });
+// Replace each file in place (never empty the folder first), so a running
+// `wrangler dev` or widget preview never sees the widgets missing mid-build.
 await mkdir(outDir, { recursive: true });
+for (const file of await readdir(outDir)) {
+  if (!names.includes(file.replace(/\.html$/, ""))) await rm(join(outDir, file), { force: true });
+}
 
 // One Vite build per widget: vite-plugin-singlefile can only inline a build
 // with a single entry point.

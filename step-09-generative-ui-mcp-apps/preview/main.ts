@@ -8,8 +8,10 @@
 // callServerTool calls from sample data instead of the real server.
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 import type { CallToolResult } from "@modelcontextprotocol/client";
+import orderFormHtml from "../dist/widgets/order-form.html?raw";
 import ordersTableHtml from "../dist/widgets/orders-table.html?raw";
-import { errorResult, ordersPage1, ordersPage2, ordersPage3, result } from "./samples";
+import salesChartHtml from "../dist/widgets/sales-chart.html?raw";
+import { createdOrder, errorResult, formChoices, ordersPage1, ordersPage2, ordersPage3, result, summaries } from "./samples";
 
 type Scenario = {
   label: string;
@@ -45,6 +47,37 @@ const scenarios: Record<string, Scenario> = {
     tool: "list_orders",
     input: { from: "2026-12-01", to: "2026-01-01" },
     result: errorResult("from must be on or before to."),
+  },
+  chart: {
+    label: "SalesChart: by month (switch tabs)",
+    html: salesChartHtml,
+    tool: "get_sales_summary",
+    input: { group_by: "month", from: "2025-12-01", to: "2026-11-30" },
+    result: result(summaries.month),
+    callTool: (_name, args) => result(summaries[String(args.group_by) as keyof typeof summaries]),
+  },
+  chartEmpty: {
+    label: "SalesChart: no sales",
+    html: salesChartHtml,
+    tool: "get_sales_summary",
+    input: { group_by: "product", from: "2020-01-01", to: "2020-01-31" },
+    result: result({ group_by: "product", groups: [], groups_not_shown: 0, totals: { orders: 0, units: 0, revenue: 0 } }),
+  },
+  form: {
+    label: "OrderForm: pre-filled, creates the order",
+    html: orderFormHtml,
+    tool: "open_order_form",
+    input: { customer: "Harbor Supply Co", items: [{ product: "USB-C Charger 65W", quantity: 10 }] },
+    result: result(formChoices),
+    callTool: (_name, args) => result(createdOrder(args)),
+  },
+  formRefused: {
+    label: "OrderForm: server refuses the order",
+    html: orderFormHtml,
+    tool: "open_order_form",
+    input: {},
+    result: result({ ...formChoices, prefill: { customer: null, items: [] } }),
+    callTool: () => errorResult('No product named "Desk Lamp" in this company\'s catalog. Nothing was saved.'),
   },
 };
 

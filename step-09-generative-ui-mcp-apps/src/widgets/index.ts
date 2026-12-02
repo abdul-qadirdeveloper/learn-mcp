@@ -2,7 +2,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 // Built by `npm run build:widgets` (scripts/build-widgets.mjs) into dist/,
 // one self-contained HTML file per widget, imported here as text.
+import orderFormHtml from "../../dist/widgets/order-form.html";
 import ordersTableHtml from "../../dist/widgets/orders-table.html";
+import salesChartHtml from "../../dist/widgets/sales-chart.html";
 
 /**
  * The widgets this server can show, by ui:// URI. A tool links to one with
@@ -18,6 +20,18 @@ export const WIDGETS = {
     title: "Orders table",
     description: "An interactive table of the signed-in company's orders.",
     html: ordersTableHtml,
+  },
+  salesChart: {
+    uri: "ui://stockroom/sales-chart.html",
+    title: "Sales chart",
+    description: "A bar chart of the signed-in company's revenue by month, product or customer.",
+    html: salesChartHtml,
+  },
+  orderForm: {
+    uri: "ui://stockroom/order-form.html",
+    title: "Order form",
+    description: "A form to enter a new order for the signed-in company; the user presses Create order.",
+    html: orderFormHtml,
   },
 } as const;
 
