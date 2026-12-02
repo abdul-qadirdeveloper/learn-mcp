@@ -68,6 +68,8 @@ export const WRITE_LIMIT = 20;
 export const WRITE_WINDOW_MS = 60_000;
 
 export const MAX_DRAFT_LINES = 50;
+/** Step 11: a draft nobody has touched for this long is deleted by the object's alarm. */
+export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 /** How long a submit may hold the draft before another submit may try again (the Worker may have died). */
 const SUBMIT_LOCK_MS = 60_000;
 
@@ -87,7 +89,9 @@ export class UserState extends DurableObject<Env> {
    * could not promise. A sliding window also has no "burst at the minute
    * boundary": 20 calls at 12:00:59 and 20 more at 12:01:00 can't both pass.
    */
-  takeWriteSlot(now = Date.now()): WriteSlot {
+  async takeWriteSlot(now = Date.now()): Promise<WriteSlot> {
+    // Count and record first, with no await in between, so nothing else can
+    // run inside this object until the decision is stored.
     const recent = (this.ctx.storage.kv.get<number[]>(WRITES) ?? []).filter((t) => now - t < WRITE_WINDOW_MS);
     if (recent.length >= WRITE_LIMIT) {
       // The oldest write in the window is the next to drop out of it.
@@ -97,6 +101,8 @@ export class UserState extends DurableObject<Env> {
     }
     recent.push(now);
     this.ctx.storage.kv.put(WRITES, recent);
+    // Forget these times once they leave the window (see alarm()).
+    await this.cleanUpBy(now + WRITE_WINDOW_MS);
     return { ok: true, remaining: WRITE_LIMIT - recent.length };
   }
 
@@ -110,7 +116,7 @@ export class UserState extends DurableObject<Env> {
    * Lines are SET, not added: sending the same change twice gives the same
    * draft, so a retried add_to_draft never doubles a quantity.
    */
-  updateDraft(change: DraftChange, now = Date.now()): { ok: true; draft: Draft } | DraftRefusal {
+  async updateDraft(change: DraftChange, now = Date.now()): Promise<{ ok: true; draft: Draft } | DraftRefusal> {
     if (this.lockHeld(now)) return { ok: false, reason: "busy" };
     const draft = this.getDraft() ?? { draftId: crypto.randomUUID(), customer: null, orderDate: null, lines: [], createdAt: now, updatedAt: now };
 
@@ -132,6 +138,8 @@ export class UserState extends DurableObject<Env> {
 
     draft.updatedAt = now;
     this.ctx.storage.kv.put(DRAFT, draft);
+    // Every change restarts the 24 hours (see alarm()).
+    await this.cleanUpBy(now + DRAFT_TTL_MS);
     return { ok: true, draft };
   }
 
@@ -167,6 +175,62 @@ export class UserState extends DurableObject<Env> {
   abortSubmit(token: string): void {
     if (this.ctx.storage.kv.get<SubmitLock>(SUBMIT_LOCK)?.token !== token) return;
     this.ctx.storage.kv.delete(SUBMIT_LOCK);
+  }
+
+  /**
+   * Step 11: clean-up. Cloudflare calls alarm() at the time set with setAlarm,
+   * waking the object if it was evicted from memory (an idle object is, after
+   * a few seconds without requests: it costs nothing then, and its storage
+   * stays). Each object has at most one alarm, so this one method does all the
+   * clean-up, then sets the next alarm only if something is left to clean.
+   *
+   * If alarm() throws, Cloudflare retries it (with backoff, a few times), so it
+   * must be safe to run more than once: it only deletes what is already stale.
+   */
+  async alarm(): Promise<void> {
+    await this.cleanUp(Date.now());
+  }
+
+  /** The clean-up itself, at a given time (the tests pass one). */
+  async cleanUp(now: number): Promise<{ draftDeleted: boolean; empty: boolean }> {
+    let draftDeleted = false;
+    const draft = this.getDraft();
+    if (draft && now - draft.updatedAt >= DRAFT_TTL_MS && !this.lockHeld(now)) {
+      this.ctx.storage.kv.delete(DRAFT);
+      draftDeleted = true;
+      // Who and when, never the draft's contents.
+      console.log(JSON.stringify({ event: "draft_expired", object: this.ctx.id.name, untouched_hours: Math.floor((now - draft.updatedAt) / 3_600_000) }));
+    }
+
+    const writes = (this.ctx.storage.kv.get<number[]>(WRITES) ?? []).filter((t) => now - t < WRITE_WINDOW_MS);
+    if (writes.length) this.ctx.storage.kv.put(WRITES, writes);
+    else this.ctx.storage.kv.delete(WRITES);
+
+    // What is still here, and when it next needs looking at.
+    const kept = this.getDraft();
+    const lock = this.ctx.storage.kv.get<SubmitLock>(SUBMIT_LOCK);
+    if (lock && !this.lockHeld(now)) this.ctx.storage.kv.delete(SUBMIT_LOCK);
+    const next = Math.min(
+      kept ? (this.lockHeld(now) ? now + SUBMIT_LOCK_MS : kept.updatedAt + DRAFT_TTL_MS) : Infinity,
+      writes.length ? writes[writes.length - 1]! + WRITE_WINDOW_MS : Infinity,
+    );
+
+    if (next === Infinity) {
+      // Nothing left: delete all of this object's storage. With no storage and
+      // no alarm, the object no longer exists in any way that costs anything; the
+      // user's next call simply starts a fresh one under the same name.
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+      return { draftDeleted, empty: true };
+    }
+    await this.ctx.storage.setAlarm(next);
+    return { draftDeleted, empty: false };
+  }
+
+  /** Makes sure the alarm fires no later than `at` (an earlier one is kept: it reschedules itself). */
+  private async cleanUpBy(at: number): Promise<void> {
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current > at) await this.ctx.storage.setAlarm(at);
   }
 
   private lockHeld(now: number): boolean {
