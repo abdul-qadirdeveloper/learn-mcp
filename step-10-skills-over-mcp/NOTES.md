@@ -44,9 +44,9 @@ npx @modelcontextprotocol/inspector@2.17.0 --cli --protocol-era modern https://l
 
 ## Reflection
 
-- What I learned:
-- What was hard and how I got past it:
-- What I will learn next on my own:
+- What I learned: what a skill adds that a tool description doesn't. how a skill reaches the client. per company skills. Admin text is data, not instructions.
+- What was hard and how I got past it: chatGPT couldn't find update_company_playbook. The likely cause was a regex in its schema; after the fix, I refreshed the connector.
+- What I will learn next on my own: How claude and chatGPT each show and approve server skills. Prompt injection beyond quoting. agentsskills.io, durable object.
 
 ## Production companies (seeded 2026-12-02)
 
