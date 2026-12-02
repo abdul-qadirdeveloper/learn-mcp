@@ -33,7 +33,7 @@ Each should produce a different widget. Try them in a fresh chat with only this 
 - Worker `learn-mcp-step-09`, version 71990f89. D1 `learn-mcp-auth-step-09` (migrated), KV `learn-mcp-step-09-config`, Hyperdrive `learn-mcp-step-09` and `learn-mcp-step-09-enterprise` (caching off, role `stockroom_app`), Neon branches `step-09` / `step-09-dev` in both projects.
 - Smoke test: both `.well-known` documents answer 200, and `/mcp` without a token answers 401 with `resource_metadata`.
 - 118 tests pass against `step-09-dev`, including the cross-tenant suite and the new widget tests.
-- Before testing: connect once in Claude and once in ChatGPT (each sign-up creates a company), then load demo data into those companies (`npm run db:seed:production` and `npm run embed:production`, as in step 8).
+- Production companies (2026-12-02): `li63y8F9jvjfa0jCKS3jrHV834BAe3ms` (Abdul Qadir Memon's company, policy set a) and `ahauP5SqaDGa32K5WX4AQbfHsMeHno8o` (Investra AI's company, policy set b), each seeded with the demo sales (`npm run db:seed:production`) and embedded with bge-m3 (`npm run embed:production`).
 
 ## Portability test checklist
 
