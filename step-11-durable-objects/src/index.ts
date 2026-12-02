@@ -8,6 +8,10 @@ import { renderAuthPage } from "./auth/pages";
 import { placementOf, TenantDatabaseUnavailable } from "./db/router";
 import { createServer } from "./server";
 
+// Step 11: the Durable Object class must be exported from the Worker's main
+// module, so Cloudflare can find it by the class_name in wrangler.jsonc.
+export { UserState } from "./state";
+
 // Created once, when the Worker starts. We pass a factory (not a server
 // instance), so the handler builds a fresh McpServer for every request, for
 // the tenant context resolved on that request. Nothing about a request is

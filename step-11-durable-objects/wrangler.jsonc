@@ -75,6 +75,18 @@
       "id": "f3d636e7bc2e4ea189a5f95cdd7c296e"
     }
   ],
+  // Step 11: Durable Objects, defined in THIS Worker (src/state/user-state.ts,
+  // exported from src/index.ts), so the server that serves /mcp also owns them.
+  // One UserState per user in a company, named org:<orgId>:user:<userId> from
+  // the verified tenant context: a draft order and a write rate limit.
+  "durable_objects": {
+    "bindings": [{ "name": "USER_STATE", "class_name": "UserState" }]
+  },
+  // A Durable Object class is created (or renamed, or deleted) by a migration,
+  // applied once on deploy. new_sqlite_classes gives each object its own SQLite
+  // storage, the recommended backend (and the only one on the Free plan).
+  // Never edit an applied migration: add a new tag instead.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserState"] }],
   // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).
   // Business data never goes here: it is in Neon.
   "d1_databases": [
