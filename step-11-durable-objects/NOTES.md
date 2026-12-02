@@ -35,3 +35,8 @@ In the Cloudflare dashboard, open **Storage & databases**, then **Durable Object
 - What I learned:
 - What was hard and how I got past it:
 - What I will learn next on my own:
+
+## Production companies (seeded 2026-12-02)
+
+- `RcOWyC00dN4KUAKx8R1CwU2OFApRDxHk` (Abdul Qadir Memon's company): sample sales + policy set a (15% discount limit).
+- `owpbVklxWpjInZs90upBRPTO9YNvBXsb` (Investra AI's company): sample sales + policy set b (10% discount limit).
