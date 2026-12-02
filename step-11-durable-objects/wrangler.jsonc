@@ -62,7 +62,7 @@
       // Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE in .env.
       "binding": "HYPERDRIVE_ENTERPRISE",
       // The id printed by: npx wrangler hyperdrive create learn-mcp-step-11-enterprise --connection-string=... --caching-disabled
-      "id": "2cafe59387344956b351bdb4fb602a07" // TODO step 11: still step 10's
+      "id": "a64ca07427674c08b77f49bee849e3f2"
     }
   ],
   // Step 7: Workers KV caches small, read-mostly per-company data (company
