@@ -18,6 +18,7 @@ import { registerFindProducts } from "./tools/find-products";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
 import { registerOpenOrderForm } from "./tools/open-order-form";
 import { registerWidgetResources } from "./widgets";
+import { registerSkills } from "./skills";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -70,6 +71,10 @@ export function createServer(tenant: TenantContext): McpServer {
   registerWidgetResources(server);
   // The order form only reads; the widget calls create_order (above) itself.
   registerOpenOrderForm(server, databaseUrl, tenant);
+
+  // Step 10: Skills over MCP. Know-how served next to the tools it uses: the
+  // shared monthly-sales-review skill (skills/) for every company.
+  registerSkills(server, tenant);
 
   return server;
 }

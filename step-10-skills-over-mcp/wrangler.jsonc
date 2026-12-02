@@ -6,6 +6,9 @@
   // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
   "compatibility_date": "2026-12-02",
   "observability": { "enabled": true },
+  // Step 10: the skill files in skills/ are bundled as text, like the widget
+  // .html files, so the Worker can serve them (src/skills/).
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   // Sign-in only works on BETTER_AUTH_URL (the workers.dev URL below), so keep
   // that on, but switch off per-version preview URLs: each would be another live
   // copy of the auth server, on another hostname, with the same database and secret.
