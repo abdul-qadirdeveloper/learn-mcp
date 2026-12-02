@@ -22,7 +22,11 @@ const plainLine = (field: string, min: number, max: number) =>
     .trim()
     .min(min, `${field} needs at least ${min} characters.`)
     .max(max, `${field} can be at most ${max} characters.`)
-    .regex(/^[^\p{Cc}]*$/u, `${field} must be one line of plain text (no line breaks).`);
+    // A plain \x range rather than \p{Cc} with the u flag: this pattern is
+    // published in the tool's JSON Schema, and not every client's validator
+    // (ChatGPT's) understands Unicode property escapes. Same characters: the
+    // C0 controls, DEL and the C1 controls.
+    .regex(/^[^\x00-\x1F\x7F-\x9F]*$/, `${field} must be one line of plain text (no line breaks).`);
 
 export const playbookInput = z
   .object({

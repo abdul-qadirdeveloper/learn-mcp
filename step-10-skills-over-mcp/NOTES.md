@@ -47,3 +47,8 @@ npx @modelcontextprotocol/inspector@2.17.0 --cli --protocol-era modern https://l
 - What I learned:
 - What was hard and how I got past it:
 - What I will learn next on my own:
+
+## Production companies (seeded 2026-12-02)
+
+- `3c59EnYbCmO7iVscJolMwE1tgNVG7LuR` (Abdul Qadir Memon's company): sample sales + policy set a (15% discount limit).
+- `4SVP4ssTegI9KR4VekLpilXcEg68qIhu` (Investra AI's company): sample sales + policy set b (10% discount limit).
