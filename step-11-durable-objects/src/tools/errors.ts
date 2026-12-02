@@ -1,4 +1,6 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import { userStateFor } from "../state";
+import { WRITE_LIMIT } from "../state/user-state";
 import type { TenantContext } from "../tenant";
 
 /**
@@ -23,6 +25,12 @@ export function withErrorHandling<Args>(
   options: { writes?: boolean; tenant?: TenantContext; checkWith?: string } = {},
 ): (args: Args) => Promise<CallToolResult> {
   return async (args) => {
+    // Step 11: every write tool checks the user's rate limit first, before it
+    // touches anything, so a refused call changes nothing.
+    if (options.writes && options.tenant) {
+      const refusal = await checkWriteLimit(toolName, options.tenant);
+      if (refusal) return refusal;
+    }
     try {
       return await handler(args);
     } catch (error) {
@@ -44,6 +52,32 @@ export function withErrorHandling<Args>(
       );
     }
   };
+}
+
+/**
+ * Step 11: the per-user write limit (WRITE_LIMIT calls per minute), counted in
+ * the user's own UserState Durable Object. Returns the tool error to send back,
+ * or null if the call may go ahead.
+ *
+ * The error says exactly when to try again, so the model can tell the user
+ * instead of retrying in a loop (a retry before then is refused too, but isn't
+ * counted). If the object can't be reached, the write is refused (fail
+ * closed): a limit that switches off whenever its store is slow isn't a limit.
+ */
+async function checkWriteLimit(toolName: string, tenant: TenantContext): Promise<CallToolResult | null> {
+  let slot;
+  try {
+    slot = await userStateFor(tenant).takeWriteSlot();
+  } catch (error) {
+    console.error(JSON.stringify({ event: "rate_limit_unavailable", tool: toolName, org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, code: errorCode(error) }));
+    return toolError(`${toolName} was not run, because the server couldn't check your write limit just now. Nothing was changed. Try the same call again in a few seconds.`);
+  }
+  if (slot.ok) return null;
+  console.log(JSON.stringify({ event: "rate_limited", tool: toolName, org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, retry_after_s: slot.retryAfterSeconds }));
+  return toolError(
+    `Rate limit reached: each user may make at most ${WRITE_LIMIT} changes (write tool calls) per minute. ${toolName} was not run and nothing was changed. ` +
+      `Try again in ${slot.retryAfterSeconds} seconds (after ${slot.retryAt}). Don't retry before then; tell the user to wait if they are waiting on this. Read-only tools still work meanwhile.`,
+  );
 }
 
 /**

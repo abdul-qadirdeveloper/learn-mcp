@@ -58,14 +58,48 @@ export type BeginSubmit =
   | { ok: true; token: string; draft: Draft }
   | { ok: false; reason: "empty" | "busy" };
 
+/** The answer to "may this user make another write call now?". */
+export type WriteSlot =
+  | { ok: true; remaining: number }
+  | { ok: false; retryAfterSeconds: number; retryAt: string };
+
+/** Step 11: at most WRITE_LIMIT write-tool calls per user in any WRITE_WINDOW_MS. */
+export const WRITE_LIMIT = 20;
+export const WRITE_WINDOW_MS = 60_000;
+
 export const MAX_DRAFT_LINES = 50;
 /** How long a submit may hold the draft before another submit may try again (the Worker may have died). */
 const SUBMIT_LOCK_MS = 60_000;
 
 const DRAFT = "draft";
 const SUBMIT_LOCK = "submit-lock";
+const WRITES = "writes";
 
 export class UserState extends DurableObject<Env> {
+  /**
+   * The rate limit for write tools: a sliding window that keeps the time of
+   * each of the user's last WRITE_LIMIT writes. A call is allowed if fewer than
+   * WRITE_LIMIT of them are in the last minute, and is then counted.
+   *
+   * This is exact because the object runs one call at a time: two parallel
+   * calls can't both read "19 so far" and both get through, which a counter
+   * in Workers KV (up to a minute stale) or in a Worker's memory (one per copy)
+   * could not promise. A sliding window also has no "burst at the minute
+   * boundary": 20 calls at 12:00:59 and 20 more at 12:01:00 can't both pass.
+   */
+  takeWriteSlot(now = Date.now()): WriteSlot {
+    const recent = (this.ctx.storage.kv.get<number[]>(WRITES) ?? []).filter((t) => now - t < WRITE_WINDOW_MS);
+    if (recent.length >= WRITE_LIMIT) {
+      // The oldest write in the window is the next to drop out of it.
+      const freeAt = recent[0]! + WRITE_WINDOW_MS;
+      this.ctx.storage.kv.put(WRITES, recent);
+      return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil((freeAt - now) / 1000)), retryAt: new Date(freeAt).toISOString() };
+    }
+    recent.push(now);
+    this.ctx.storage.kv.put(WRITES, recent);
+    return { ok: true, remaining: WRITE_LIMIT - recent.length };
+  }
+
   /** The current draft, or null if there is none. */
   getDraft(): Draft | null {
     return this.ctx.storage.kv.get<Draft>(DRAFT) ?? null;
