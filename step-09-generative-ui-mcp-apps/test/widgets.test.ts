@@ -24,7 +24,7 @@ describe("tool to widget links", () => {
   it("each widget tool points at its ui:// resource, and the link resolves", async () => {
     const body = await readBody(await postMcp(token, "tools/list"));
     const { tools } = body.result as unknown as ToolList;
-    const uris = new Set(Object.values(WIDGETS).map((w) => w.uri));
+    const uris = new Set<string>(Object.values(WIDGETS).map((w) => w.uri));
     for (const [name, uri] of Object.entries(LINKS)) {
       const tool = tools.find((t) => t.name === name);
       expect(tool?._meta?.ui?.resourceUri).toBe(uri);
