@@ -16,6 +16,7 @@ import { registerInviteMember, registerRemoveMember } from "./tools/members";
 import { registerAddPolicyDocument } from "./tools/add-policy-document";
 import { registerFindProducts } from "./tools/find-products";
 import { registerSearchSalesPolicy } from "./tools/search-sales-policy";
+import { registerWidgetResources } from "./widgets";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -63,6 +64,9 @@ export function createServer(tenant: TenantContext): McpServer {
   registerSearchSalesPolicy(server, databaseUrl, tenant);
   registerFindProducts(server, databaseUrl, tenant);
   registerAddPolicyDocument(server, databaseUrl, tenant);
+
+  // Step 9: MCP Apps widgets, served as ui:// resources (src/widgets/).
+  registerWidgetResources(server);
 
   return server;
 }
