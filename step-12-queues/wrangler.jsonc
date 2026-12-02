@@ -87,6 +87,57 @@
   // storage, the recommended backend (and the only one on the Free plan).
   // Never edit an applied migration: add a new tag instead.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserState"] }],
+  // Step 12: Cloudflare Queues, for bulk order imports in the background.
+  // This one Worker is both ends: bulk_import_orders (a tool) is the producer,
+  // and the Worker's queue() handler (src/imports/consumer.ts) is the consumer.
+  // Created once with:
+  //   npx wrangler queues create learn-mcp-step-12-order-imports
+  //   npx wrangler queues create learn-mcp-step-12-order-imports-dlq
+  // The step number is in the names because a queue has exactly ONE consumer:
+  // if step 13 copied this config with the same names, its Worker would take
+  // over step 12's messages.
+  "queues": {
+    "producers": [
+      // env.ORDER_IMPORTS.sendBatch(...) puts messages on the queue.
+      { "binding": "ORDER_IMPORTS", "queue": "learn-mcp-step-12-order-imports" }
+    ],
+    "consumers": [
+      {
+        "queue": "learn-mcp-step-12-order-imports",
+        // Up to 10 messages (10 x 50 CSV rows) per call of queue(): fewer round
+        // trips to Neon, while one call still finishes well inside the
+        // consumer's 30 s CPU limit.
+        "max_batch_size": 10,
+        // ...or whatever has arrived after 5 seconds, so a small import doesn't
+        // wait for a full batch before it starts.
+        "max_batch_timeout": 5,
+        // A message that fails (Neon asleep, a dropped connection) is tried up
+        // to 3 more times, 30 seconds apart, which rides out a cold start.
+        // Bad rows are NOT failures here: they are recorded and acknowledged.
+        "max_retries": 3,
+        "retry_delay": 30,
+        // After its last retry a message goes here instead of being deleted,
+        // and its own consumer (below) marks its rows failed.
+        "dead_letter_queue": "learn-mcp-step-12-order-imports-dlq",
+        // At most 5 consumer invocations at once, so a burst of imports can't
+        // open more connections than Neon and Hyperdrive can comfortably serve.
+        "max_concurrency": 5
+      },
+      {
+        // The dead-letter queue's consumer: the same Worker, told apart in
+        // queue() by batch.queue. Without a consumer, dead messages would sit
+        // there unseen and their import would never finish.
+        "queue": "learn-mcp-step-12-order-imports-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        // Marking rows failed is one small write; if even that keeps failing,
+        // the message is dropped after 5 tries (and the import shows as stuck).
+        "max_retries": 5,
+        "retry_delay": 60,
+        "max_concurrency": 1
+      }
+    ]
+  },
   // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).
   // Business data never goes here: it is in Neon.
   "d1_databases": [
