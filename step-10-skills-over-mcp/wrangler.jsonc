@@ -51,7 +51,7 @@
     {
       "binding": "HYPERDRIVE",
       // The id printed by: npx wrangler hyperdrive create learn-mcp-step-10 --connection-string=... --caching-disabled
-      "id": "bf5c63b274cd4529a90898550d3cbe4a" // TODO: step 09's id until learn-mcp-step-10 is created
+      "id": "dd5ce6d7e5c14d6b8a90cfd07663c7b1"
     },
     {
       // Step 7: the enterprise company's OWN database (Neon project
@@ -62,7 +62,7 @@
       // Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE in .env.
       "binding": "HYPERDRIVE_ENTERPRISE",
       // The id printed by: npx wrangler hyperdrive create learn-mcp-step-10-enterprise --connection-string=... --caching-disabled
-      "id": "fa0d429aec5446959ab6b7af537b7b49" // TODO: step 09's id until learn-mcp-step-10-enterprise is created
+      "id": "2cafe59387344956b351bdb4fb602a07"
     }
   ],
   // Step 7: Workers KV caches small, read-mostly per-company data (company
