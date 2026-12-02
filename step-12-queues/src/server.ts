@@ -22,6 +22,7 @@ import { registerSkills } from "./skills";
 import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
 import { registerDraftOrderTools } from "./tools/draft-order";
 import { registerBulkImportOrders } from "./tools/bulk-import-orders";
+import { registerGetImportStatus } from "./tools/get-import-status";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -90,6 +91,8 @@ export function createServer(tenant: TenantContext): McpServer {
   // the order-imports queue (env.ORDER_IMPORTS) and answers at once; the
   // Worker's queue() handler (src/imports/consumer.ts) writes them.
   registerBulkImportOrders(server, env.ORDER_IMPORTS, databaseUrl, tenant);
+  // ...and how one is going: rows done, rows failed and why, finished or not.
+  registerGetImportStatus(server, databaseUrl, tenant);
 
   return server;
 }
