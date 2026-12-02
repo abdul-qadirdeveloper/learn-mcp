@@ -55,7 +55,7 @@ export function registerOpenOrderForm(server: McpServer, databaseUrl: string, te
     {
       title: "Open the order form",
       description:
-        "Show an interactive order-entry form for the signed-in company, where the user picks the customer, products and quantities, sees the total at list prices, and presses Create order themselves. Use this when the user wants to enter, place or draft a new order, especially when they haven't given every detail. Pass any customer, products and quantities they already mentioned as customer and items to pre-fill it. The form creates the order itself, so don't call create_order afterwards for the same order. It only reads data, and only this company's.",
+        "Show the user an interactive order-entry FORM for the signed-in company, where they pick the customer, products and quantities, see the total at list prices, and press Create order themselves. Use this whenever the user wants to enter, place, take or draft a new order (\"new order for Harbor\", \"I need to put in an order\"), especially when they haven't given every detail. In an app that shows no widgets, ask for the details in the chat and use create_order instead. Pass any customer, products and quantities they already mentioned as customer and items to pre-fill it. The form creates the order itself, so don't call create_order afterwards for the same order. It only reads data, and only this company's.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

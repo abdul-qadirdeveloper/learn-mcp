@@ -32,7 +32,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, databaseUrl: s
     {
       title: "Answer a sales question",
       description:
-        "Answer one of ten fixed questions about the signed-in company's sales (revenue by month, top products and customers, revenue by category or city, average order value, customer order history, products never sold, price changes, largest orders) from its sales database. Use this whenever the user asks about sales, revenue, customers, products or orders. Pick the closest question; if none fits, say which questions you can answer rather than guessing. Amounts are in US dollars. It only reads data, and only this company's.",
+        "Answer one of ten fixed questions about the signed-in company's sales (revenue by month, top products and customers, revenue by category or city, average order value, customer order history, products never sold, price changes, largest orders) from its sales database, as a small text table. Use this for those specific questions. To SHOW revenue over time or a ranking of products or customers as a chart, use get_sales_summary instead; to SHOW or browse orders as a table, use list_orders. Pick the closest question; if none fits, say which questions you can answer rather than guessing. Amounts are in US dollars. It only reads data, and only this company's.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
