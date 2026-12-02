@@ -7,6 +7,7 @@ import { resolveTenant, tenantFromAuthInfo } from "./tenant";
 import { renderAuthPage } from "./auth/pages";
 import { placementOf, TenantDatabaseUnavailable } from "./db/router";
 import { createServer } from "./server";
+import { handleImportBatch } from "./imports/consumer";
 
 // Step 11: the Durable Object class must be exported from the Worker's main
 // module, so Cloudflare can find it by the class_name in wrangler.jsonc.
@@ -61,6 +62,15 @@ export default {
     }
 
     return new Response("Not Found", { status: 404 });
+  },
+
+  // Step 12: the queue consumer. Cloudflare calls this with batches from the
+  // queues this Worker consumes (wrangler.jsonc): the order imports, and their
+  // dead-letter queue. It runs in the background, with no /mcp request and no
+  // token: who the work is for comes from each message's tenant envelope, and
+  // the consumer re-checks that user's membership and role before writing.
+  async queue(batch, env) {
+    await handleImportBatch(batch, env);
   },
 } satisfies ExportedHandler<Env>;
 

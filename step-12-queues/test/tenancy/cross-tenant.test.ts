@@ -126,8 +126,8 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
     const truthA = await ownerCounts(sharedOwner, a.orgId);
     const schema = await callTool(a.token, "describe_schema");
     const rows = Object.fromEntries((schema.result?.structuredContent?.tables as { name: string; rowsInYourCompany: number }[]).map((t) => [t.name, t.rowsInYourCompany]));
-    // describe_schema covers the five sales tables; the policy tables (step 8) are reached through the search tools.
-    expect(rows).toEqual(Object.fromEntries(Object.entries(truthA).filter(([t]) => !t.startsWith("policy_"))));
+    // describe_schema covers the five sales tables; the policy tables (step 8) are reached through the search tools, and the import tables (step 12) through get_import_status.
+    expect(rows).toEqual(Object.fromEntries(Object.entries(truthA).filter(([t]) => !t.startsWith("policy_") && !t.startsWith("import"))));
     expect(await ownerCounts(dedicatedOwner, b.orgId)).toEqual(before);
     // And nothing of A's ever landed in B's database, or of B's in the shared one.
     const empty = emptyCounts();
@@ -227,7 +227,7 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
   const noWhere = async (db: Client) =>
     Object.fromEntries(
       await Promise.all(
-        ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "company_settings", "tenants"].map(async (t) => [t, (await db.query<{ n: number }>(`select count(*)::int as n from ${t}`)).rows[0]!.n]),
+        ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "imports", "import_rows", "company_settings", "tenants"].map(async (t) => [t, (await db.query<{ n: number }>(`select count(*)::int as n from ${t}`)).rows[0]!.n]),
       ),
     );
 
