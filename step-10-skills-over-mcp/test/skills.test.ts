@@ -104,7 +104,7 @@ describe.skipIf(!ownerUrl)("the per-company company-playbook skill", () => {
       // The manifest matches the bytes this company actually gets.
       expect(get.result?.skill.resources[0]?.digest).toBe(digestOf(text));
     }
-  });
+  }, 60_000); // nine skills calls, each reading Neon
 
   it("every save changes the version and the digest, so the client asks for approval again", async () => {
     const before = (await getSkill(alpha.token, PLAYBOOK)).result!.skill;

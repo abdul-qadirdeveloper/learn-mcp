@@ -41,7 +41,8 @@ export function renderPlaybook(playbook: Playbook, currency: string, largeSale: 
   return [
     "---",
     `name: ${NAME}`,
-    `description: ${DESCRIPTION}`,
+    // Quoted (JSON strings are valid YAML), because the text contains ": ".
+    `description: ${JSON.stringify(DESCRIPTION)}`,
     "metadata:",
     // Changes on every save, and so does the digest: the client asks for approval again.
     `  version: "${playbook.version}"`,

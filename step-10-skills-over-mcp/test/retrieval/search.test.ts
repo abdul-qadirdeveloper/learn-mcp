@@ -60,7 +60,7 @@ describe.skipIf(!ownerUrl)("search_sales_policy and find_products", () => {
 
     // A asks the same, and a battery of other questions: nothing of B's, ever.
     const bOnlyText = "Zanzibar spice orders ship only on Tuesdays.";
-    const aTexts = new Set(Object.values(policySet("a")).flatMap((t) => t.split("\n")));
+    const aTexts = new Set(Object.values(policySet("a")).flatMap((t) => t.split(/\r?\n/))); // Git on Windows may check the files out with CRLF
     for (const q of [question, "Zanzibar", "spice orders Tuesday shipping", "What is the discount limit?", "Can I return an opened item?", "What are the payment terms?"]) {
       const ra = await search(a, q);
       for (const p of ra.passages) {
