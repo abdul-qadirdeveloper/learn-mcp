@@ -33,8 +33,13 @@ In the Cloudflare dashboard, open **Storage & databases**, then **Durable Object
 ## Reflection
 
 - What I learned:
+I learned how to give a stateless server a strongly consistent "memory" per user using Cloudflare Durable Objects. Each signed-in user gets their own dedicated mini-store to hold a multi-step draft order and enforce an exact 20-calls-per-minute rate limit without hitting the main database.
+
 - What was hard and how I got past it:
+The hardest part was keeping one user's data from ever leaking into another's and cleaning up abandoned drafts. I solved this by naming objects strictly from the verified login token (org:<orgId>:user:<userId>), testing cross-tenant isolation, and setting a Durable Object alarm to wipe stale drafts after 24 hours.
+
 - What I will learn next on my own:
+Next, I will explore offloading slow background jobs using Cloudflare Queues in Step 12: Background Work with Queues, and compare custom Durable Objects against Cloudflare's built-in rate limiting binding for simpler global limits.
 
 ## Production companies (seeded 2026-12-02)
 
