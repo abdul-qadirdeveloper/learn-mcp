@@ -3,6 +3,7 @@ import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../../src/db/client";
 import { tenantKey } from "../../src/tenant";
+import { WIDGETS } from "../../src/widgets";
 import { callTool, postMcp, readBody, type ToolResponse } from "../helpers/mcp";
 import { emptyCounts, ownerCounts, removeCompany, seedCompany } from "../helpers/seed";
 import { signIn, type SignedIn } from "../helpers/sign-in";
@@ -142,18 +143,24 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
 
   // ---------- resources and prompts ----------
 
-  it("resources and prompts: none are listed, and guessed URIs and names are refused", async () => {
+  it("resources and prompts: only the shared widget pages are listed, and guessed URIs and names are refused", async () => {
     for (const method of ["resources/list", "resources/templates/list", "prompts/list"]) {
       const body = await readBody(await postMcp(a.token, method));
       expectNothingOfB(method, body);
-      const items = Object.values((body.result ?? {}) as Record<string, unknown>).find(Array.isArray) as unknown[] | undefined;
-      expect(items ?? [], method).toEqual([]);
+      const items = Object.values((body.result ?? {}) as Record<string, unknown>).find(Array.isArray) as { uri?: string }[] | undefined;
+      // Step 9: the widget pages (ui://stockroom/...) are the only resources.
+      // They are the same for every company and carry no data.
+      const expected = method === "resources/list" ? Object.values(WIDGETS).map((w) => w.uri).sort() : [];
+      expect((items ?? []).map((i) => i.uri).sort(), method).toEqual(expected);
     }
     const guesses = [`notes://${b.orgId}/1`, `org://${b.orgId}/settings`, `stockroom://orders/SO-99999`, `ui://${b.orgId}/dashboard`];
     for (const uri of guesses) {
       const body = await readBody(await postMcp(a.token, "resources/read", { uri }, uri));
       expect(body.error, uri).toBeDefined();
-      expectNothingOfB(`resources/read ${uri}`, body);
+      // From step 9 the server has resources, so the SDK answers "Resource not
+      // found: <uri>", echoing the URI A itself sent (which contains B's id).
+      // That is A's own input, not B's data, so leave it out before checking.
+      expectNothingOfB(`resources/read ${uri}`, JSON.parse(JSON.stringify(body).replaceAll(uri, "<requested uri>")));
     }
     const prompt = await readBody(await postMcp(a.token, "prompts/get", { name: "company_report", arguments: { org_id: b.orgId } }, "company_report"));
     expect(prompt.error).toBeDefined();
