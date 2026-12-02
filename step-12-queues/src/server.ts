@@ -21,6 +21,7 @@ import { registerWidgetResources } from "./widgets";
 import { registerSkills } from "./skills";
 import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
 import { registerDraftOrderTools } from "./tools/draft-order";
+import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -84,6 +85,11 @@ export function createServer(tenant: TenantContext): McpServer {
   // Step 11: a draft order built over several messages, kept in the user's own
   // UserState Durable Object (src/state/), then saved once with submit_draft.
   registerDraftOrderTools(server, databaseUrl, tenant);
+
+  // Step 12: bulk order imports in the background. The tool puts the rows on
+  // the order-imports queue (env.ORDER_IMPORTS) and answers at once; the
+  // Worker's queue() handler (src/imports/consumer.ts) writes them.
+  registerBulkImportOrders(server, env.ORDER_IMPORTS, databaseUrl, tenant);
 
   return server;
 }

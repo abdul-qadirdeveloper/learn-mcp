@@ -5,8 +5,9 @@ import { withDb } from "../../src/db/client";
 // from the Worker's stockroom_app role. The tools under test never use this.
 
 // Parents before children. Step 8 adds the policy documents and their passages
-// (with embeddings), under the same forced row-level security.
-export const BUSINESS_TABLES = ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages"] as const;
+// (with embeddings), under the same forced row-level security, and step 12 the
+// order imports and their rows (the demo company has none, so seeding copies none).
+export const BUSINESS_TABLES = ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "imports", "import_rows"] as const;
 export type BusinessTable = (typeof BUSINESS_TABLES)[number];
 
 const COLUMNS: Record<BusinessTable, string> = {
@@ -17,6 +18,8 @@ const COLUMNS: Record<BusinessTable, string> = {
   order_items: "order_number, product_id, quantity, unit_price",
   policy_documents: "document_id, title, version",
   policy_passages: "document_id, line, content, embedding, embedding_model",
+  imports: "import_id, started_by, request_id, file_name, rows_total, status",
+  import_rows: "import_id, row_number, status, order_number, reason",
 };
 
 /** Copies the demo company's sales into `orgId` (parents first), like scripts/seed-company.mjs. */

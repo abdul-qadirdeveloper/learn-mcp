@@ -269,8 +269,9 @@ describe.skipIf(!ownerUrl)("data matrix", () => {
     for (const who of ["a", "b"] as const) {
       const schema = await call(who, "describe_schema");
       const counts = Object.fromEntries((schema.structuredContent!.tables as { name: string; rowsInYourCompany: number }[]).map((t) => [t.name, t.rowsInYourCompany]));
-      // describe_schema covers the five sales tables; the policy tables (step 8) are reached through the search tools.
-      const salesTruth = Object.fromEntries(Object.entries(truth[who]).filter(([table]) => !table.startsWith("policy_")));
+      // describe_schema covers the five sales tables; the policy tables (step 8) are reached through the search tools,
+      // and the import tables (step 12) through get_import_status.
+      const salesTruth = Object.fromEntries(Object.entries(truth[who]).filter(([table]) => !table.startsWith("policy_") && !table.startsWith("import")));
       expect(counts).toEqual(salesTruth);
 
       const orders = await call(who, "list_orders", { limit: 50 });
