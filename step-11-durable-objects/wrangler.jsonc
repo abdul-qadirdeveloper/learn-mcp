@@ -1,0 +1,92 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Each step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-11",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
+  "compatibility_date": "2026-12-02",
+  "observability": { "enabled": true },
+  // Step 10: the skill files in skills/ are bundled as text, like the widget
+  // .html files, so the Worker can serve them (src/skills/).
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
+  // Sign-in only works on BETTER_AUTH_URL (the workers.dev URL below), so keep
+  // that on, but switch off per-version preview URLs: each would be another live
+  // copy of the auth server, on another hostname, with the same database and secret.
+  "workers_dev": true,
+  "preview_urls": false,
+  // Public settings. Secrets (BETTER_AUTH_SECRET) are never here: they go in
+  // .dev.vars locally and `npx wrangler secret put` for the deployed Worker.
+  "vars": {
+    // This Worker's public origin. Better Auth builds the issuer, the token
+    // audience (<origin>/mcp) and every redirect from it. .dev.vars overrides it
+    // with http://localhost:8787 under `wrangler dev`.
+    "BETTER_AUTH_URL": "https://learn-mcp-step-11.aqma.workers.dev",
+    // Step 8: which embedder turns text into vectors. "bge-m3" (the real model,
+    // through the AI binding below) here and under `wrangler dev`; the tests set
+    // "test", a deterministic stand-in that needs no network (src/retrieval/).
+    "EMBEDDINGS": "bge-m3"
+  },
+  // Step 8: Workers AI, for bge-m3 embeddings (@cf/baai/bge-m3, 1,024 numbers per
+  // text). The binding needs no key: the Worker's own account pays, within a
+  // daily free allowance (see NOTES.md for the cost). It always runs on
+  // Cloudflare, even under `wrangler dev`, so local runs need you signed in.
+  "ai": { "binding": "AI", "remote": true },
+  // The business data is in Neon Postgres (step-11 branch), reached through
+  // Hyperdrive. Hyperdrive keeps a warm pool of connections next to the
+  // database, so each request skips the TLS and login round trips, and many
+  // short Worker requests share a few real Postgres connections. It pools in
+  // transaction mode: a connection goes back to the pool after each
+  // transaction, which is why the company is set per transaction (forTenant).
+  //   * It signs in as stockroom_app, the least-privilege role (migration 0005),
+  //     never the owner role, which has BYPASSRLS.
+  //   * Query caching is OFF (created with --caching-disabled). A cached read is
+  //     keyed on the SQL and its parameters only, not on the company set with
+  //     set_config, so with row-level security two companies running the same
+  //     query could be handed each other's rows (book lesson 19.9). And a list
+  //     read right after create_order must not come back stale.
+  // Locally, `wrangler dev` and the tests use
+  // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE from .env instead:
+  // the same role on the step-11-dev branch, with no pooling.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      // The id printed by: npx wrangler hyperdrive create learn-mcp-step-11 --connection-string=... --caching-disabled
+      "id": "dd5ce6d7e5c14d6b8a90cfd07663c7b1" // TODO step 11: still step 10's Hyperdrive until the step-11 Neon branch exists
+    },
+    {
+      // Step 7: the enterprise company's OWN database (Neon project
+      // learn-mcp-enterprise), for the dedicated tier (TENANCY.md). Same
+      // stockroom_app role, same migrations, same row-level security; caching
+      // off for the same reasons. Only the tenant router (src/db/router.ts)
+      // reads it, for companies the tenants catalog sends here.
+      // Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE in .env.
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      // The id printed by: npx wrangler hyperdrive create learn-mcp-step-11-enterprise --connection-string=... --caching-disabled
+      "id": "2cafe59387344956b351bdb4fb602a07" // TODO step 11: still step 10's
+    }
+  ],
+  // Step 7: Workers KV caches small, read-mostly per-company data (company
+  // settings). Every key starts with the company (tenantKey: org:<orgId>:...).
+  // KV is a cache here, never the source of truth: the settings live in Neon.
+  "kv_namespaces": [
+    {
+      "binding": "CONFIG",
+      // The id printed by: npx wrangler kv namespace create learn-mcp-step-11-config
+      "id": "f3d636e7bc2e4ea189a5f95cdd7c296e"
+    }
+  ],
+  // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).
+  // Business data never goes here: it is in Neon.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-auth-step-11",
+      // The id printed by: npx wrangler d1 create learn-mcp-auth-step-11
+      // Its own database, not step 10's: Better Auth encrypts its signing key in D1
+      // with BETTER_AUTH_SECRET, and each step's Worker has its own secret.
+      "database_id": "9307c958-2f19-47d7-8abc-0bca4a4ff19c",
+      // Numbered .sql files, applied in order by: npx wrangler d1 migrations apply
+      "migrations_dir": "migrations"
+    }
+  ]
+}
