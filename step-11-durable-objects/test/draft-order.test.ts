@@ -49,7 +49,7 @@ describe.skipIf(!url)("draft order tools", () => {
     const before = await view(rep.token);
     const bad = await callTool(rep.token, "add_to_draft", { items: [{ product: "Flux Capacitor", quantity: 1 }] });
     expect(bad.result?.isError).toBe(true);
-    expect(JSON.stringify(bad.result?.content)).toMatch(/No product named "Flux Capacitor"/);
+    expect(JSON.stringify(bad.result?.content)).toMatch(/No product named .*Flux Capacitor/);
     expect(await view(rep.token)).toEqual(before);
   });
 

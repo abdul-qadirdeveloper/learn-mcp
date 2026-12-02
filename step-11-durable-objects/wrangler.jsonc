@@ -51,7 +51,7 @@
     {
       "binding": "HYPERDRIVE",
       // The id printed by: npx wrangler hyperdrive create learn-mcp-step-11 --connection-string=... --caching-disabled
-      "id": "dd5ce6d7e5c14d6b8a90cfd07663c7b1" // TODO step 11: still step 10's Hyperdrive until the step-11 Neon branch exists
+      "id": "6d23b065fe094da49e6b7171f6c6c6c0"
     },
     {
       // Step 7: the enterprise company's OWN database (Neon project

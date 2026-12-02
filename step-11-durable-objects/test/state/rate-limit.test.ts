@@ -57,5 +57,5 @@ describe.skipIf(!env.TEST_OWNER_DATABASE_URL)("write tools and the limit", () =>
 
     // Read-only tools aren't limited.
     expect((await callTool(user.token, "view_draft")).result?.isError).toBeFalsy();
-  });
+  }, 60_000); // sign-in plus 22 calls through /mcp, one after another
 });
