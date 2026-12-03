@@ -1,4 +1,6 @@
 import type { CallToolResult, McpServer, ServerContext } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import { WIDGETS } from "../widgets";
 import { z } from "zod";
 import { startReport } from "../reports/start";
 import { clientSupportsTasks } from "../tasks/protocol";
@@ -45,7 +47,9 @@ const inputSchema = z.object({
 type Input = z.infer<typeof inputSchema>;
 
 export function registerGenerateSalesReport(server: McpServer, workflow: Env["SALES_REPORTS"], databaseUrl: string, tenant: TenantContext): void {
-  server.registerTool(
+  // Step 14, prompt 5: shows the TaskStatus widget (progress, then the report).
+  registerAppTool(
+    server,
     "generate_sales_report",
     {
       title: "Generate a sales report",
@@ -60,6 +64,7 @@ export function registerGenerateSalesReport(server: McpServer, workflow: Env["SA
       inputSchema,
       // Same effect as start_sales_report: writes a new report, changes nothing else, not idempotent.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.taskStatus.uri } },
     },
     withErrorHandling(
       "generate_sales_report",

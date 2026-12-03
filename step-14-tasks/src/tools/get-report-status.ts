@@ -55,6 +55,9 @@ const reportSchema = z.object({
   finished: z.boolean(),
   stage: z.enum(STAGES),
   pages_read: z.number(),
+  /** Step 14: how many pages (of 500 orders) and orders the report covers, once counted (null before). */
+  pages_total: z.number().nullable(),
+  orders_total: z.number().nullable(),
   /** What the Workflow run itself says, while the report is being built (null once it isn't, or if the run can't be found). */
   run_status: z.enum(RUN_STATUSES).nullable(),
   /** Why it stopped: refused, expired or failed. */
@@ -74,6 +77,8 @@ type Row = {
   status: ReportStatus;
   stage: ReportStage;
   pages_read: number;
+  pages_total: number | null;
+  orders_total: number | null;
   status_reason: string | null;
   result: SalesReport | null;
 };
@@ -102,7 +107,7 @@ export function registerGetReportStatus(server: McpServer, workflow: Env["SALES_
             await db.query<Row>(
               `select report_id::text, period_from::text, period_to::text, started_by,
                       to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as started_at,
-                      status, stage, pages_read, status_reason, result
+                      status, stage, pages_read, pages_total, orders_total, status_reason, result
                from reports
                where org_id = $1
                  and ($3::boolean or started_by = $2)
@@ -139,6 +144,8 @@ export function registerGetReportStatus(server: McpServer, workflow: Env["SALES_
       finished: r.status !== "running" && r.status !== "awaiting_approval",
       stage: r.stage,
       pages_read: r.pages_read,
+      pages_total: r.pages_total,
+      orders_total: r.orders_total,
       run_status: runStatus,
       // Only the reason the server wrote itself, never a raw error from the run,
       // which could quote internal details.

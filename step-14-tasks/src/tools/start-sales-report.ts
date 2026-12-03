@@ -1,5 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
+import { WIDGETS } from "../widgets";
 import { startReport } from "../reports/start";
 import type { TenantContext } from "../tenant";
 import { withErrorHandling } from "./errors";
@@ -46,7 +48,10 @@ export const checkWithStatusTool = (reportId: string | null) =>
   reportId ? `Call get_report_status with report_id "${reportId}" to follow it` : "Call get_report_status with no report_id to find it";
 
 export function registerStartSalesReport(server: McpServer, workflow: Env["SALES_REPORTS"], databaseUrl: string, tenant: TenantContext): void {
-  server.registerTool(
+  // Step 14, prompt 5: the fallback shows the same TaskStatus widget, so a
+  // client without Tasks support (ChatGPT) still gets live progress.
+  registerAppTool(
+    server,
     "start_sales_report",
     {
       title: "Start a sales report",
@@ -62,6 +67,7 @@ export function registerStartSalesReport(server: McpServer, workflow: Env["SALES
       // or removes existing data (not destructive). Each call starts another
       // report, so it isn't idempotent.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.taskStatus.uri } },
     },
     withErrorHandling(
       "start_sales_report",

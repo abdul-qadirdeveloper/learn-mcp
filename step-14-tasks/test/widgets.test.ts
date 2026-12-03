@@ -22,6 +22,9 @@ const LINKS: Record<string, string> = {
   list_orders: WIDGETS.ordersTable.uri,
   get_sales_summary: WIDGETS.salesChart.uri,
   open_order_form: WIDGETS.orderForm.uri,
+  // Step 14: progress, then the report, for both ways to start one.
+  generate_sales_report: WIDGETS.taskStatus.uri,
+  start_sales_report: WIDGETS.taskStatus.uri,
 };
 
 describe("tool to widget links", () => {

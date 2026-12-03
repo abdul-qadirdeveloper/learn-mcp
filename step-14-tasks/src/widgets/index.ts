@@ -5,6 +5,7 @@ import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/e
 import orderFormHtml from "../../dist/widgets/order-form.html";
 import ordersTableHtml from "../../dist/widgets/orders-table.html";
 import salesChartHtml from "../../dist/widgets/sales-chart.html";
+import taskStatusHtml from "../../dist/widgets/task-status.html";
 
 /**
  * The widgets this server can show, by ui:// URI. A tool links to one with
@@ -32,6 +33,15 @@ export const WIDGETS = {
     title: "Order form",
     description: "Order-entry form (open_order_form): the user picks customer, products and quantities and presses Create order, which calls create_order.",
     html: orderFormHtml,
+  },
+  // Step 14: a report being built in the background (generate_sales_report,
+  // and start_sales_report as the fallback). It follows the report with
+  // get_report_status until it is built, then shows it.
+  taskStatus: {
+    uri: "ui://stockroom/task-status.html",
+    title: "Report status",
+    description: "Progress of a sales report being built in the background (generate_sales_report), then the finished report: revenue, best month, top products and customers.",
+    html: taskStatusHtml,
   },
 } as const;
 
