@@ -1,6 +1,7 @@
 import { databaseUrlFor, placementOf } from "../db/router";
 import { forTenant } from "../db/tenant";
 import { resolveTenant } from "../tenant";
+import { withNextActions } from "./actions";
 import { loadEvent, markPublished } from "./outbox";
 import { companyEventsFor, eventMessageSchema, EVENTS_QUEUE, type EventMessage } from "./publish";
 import { defaultDeps, sendWebhook, type WebhookDeps } from "./webhook";
@@ -94,7 +95,8 @@ export async function deliverEvent(body: unknown, env: Env, deps: WebhookDeps = 
     const sent = await sendWebhook(
       { url: sub.url, secret: sub.secret, subscriptionId: sub.id },
       `msg_${event.eventId}`,
-      { eventId: event.eventId, name: event.name, timestamp: event.timestamp, data: event.data, cursor: null },
+      // The same shape a poller gets, with the suggested next calls in _meta.
+      { ...withNextActions({ eventId: event.eventId, name: event.name, timestamp: event.timestamp, data: event.data }), cursor: null },
       deps,
     );
     if (sent.ok) {

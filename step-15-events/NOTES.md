@@ -34,6 +34,28 @@ The "last threshold sent" state is **not** in a Durable Object. It is the `thres
 - Every POST is signed (`webhook-signature: v1,<HMAC-SHA256>`, the Standard Webhooks scheme the spec uses) with the secret the client chose.
 - **Known limit:** Workers' `fetch()` resolves the host again by itself, so a host that changes its DNS answer between my check and the connection (DNS rebinding) could slip through. Closing that needs a way to connect to the checked IP, which Workers' fetch doesn't offer.
 
+## From an event to a widget or a task (example flow)
+
+Every delivered event carries suggested next calls in `_meta["stockroom/next-actions"]` (`src/events/actions.ts`), each with its tool, ready-made arguments, what it shows, and why:
+
+| Event | Suggested call | What the user sees |
+| --- | --- | --- |
+| `order.created` | `list_orders` with `from` = `to` = the order's date, `limit` 10 | OrdersTable widget with the new order |
+| `sales.threshold_reached` | `get_sales_summary` with `group_by: "month"`, `to` = the month's last day, `limit` 6 | SalesChart widget: the month against the five before it |
+| `sales.threshold_reached` | `generate_sales_report` with `year` = the month's year (or `start_sales_report` without task support) | TaskStatus widget: the year's report, built as a task |
+
+They are suggestions, never commands. An event authorizes nothing, so the model offers the call and the user decides. The arguments are built only from the payload's typed fields (dates, month, year), so free text such as a customer's name never ends up in a call.
+
+**Example flow** (tested in `test/events/next-actions.test.ts`):
+
+1. A manager's assistant polls `order.created` with `cursor: null`, which starts from now.
+2. A sales rep creates order SO-00366 with `create_order`. The order and its event commit together.
+3. The next poll returns the event: "SO-00366, Harbor Street Mart, $249.00", with the suggestion `list_orders {from: today, to: today, limit: 10}`.
+4. The model says "New order SO-00366 from Harbor Street Mart. Want to see today's orders?" When the user says yes, it calls the suggestion and the **OrdersTable** widget shows the order.
+5. Later, an admin sets a monthly target of $10,000 (`update_company_settings`). The order that takes December past it sends `sales.threshold_reached`. The model congratulates the team, shows the **SalesChart** (`get_sales_summary`), and offers the 2026 report. If the user says yes, `generate_sales_report {year: 2026}` starts a **task**, and the TaskStatus widget follows it to the finished report.
+
+In clients without Events (Claude today), the same flow starts from `list_recent_events` (prompt 6): "anything new since this morning?"
+
 ## Delivery modes and client support
 
 - **Offered:** poll (`events/poll`) and webhook (`events/subscribe`, `events/unsubscribe`).

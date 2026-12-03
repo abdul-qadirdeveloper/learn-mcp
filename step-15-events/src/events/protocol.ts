@@ -3,6 +3,7 @@ import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { tenantEnvelope, type TenantContext } from "../tenant";
 import { eventDescriptors, EVENT_DEFINITIONS, EVENT_NAMES, type EventName } from "./definitions";
+import { withNextActions } from "./actions";
 import { latestSeq, readEventsAfter } from "./outbox";
 import { CompanyEvents } from "./company-events";
 import { companyEventsFor } from "./publish";
@@ -126,7 +127,8 @@ export function registerEvents(server: McpServer, databaseUrl: string, tenant: T
     );
     return {
       resultType: "complete",
-      events: result.events,
+      // Step 15, prompt 5: each event carries suggested next calls (a widget or a task) in _meta.
+      events: result.events.map(withNextActions),
       cursor: encodeCursor(result.lastSeq),
       // Nothing is ever skipped: the outbox keeps every event, and the cursor
       // is a position in it. (maxAgeMs can skip old ones on purpose; that's the client's choice.)
