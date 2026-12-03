@@ -12,6 +12,8 @@ import { handleImportBatch } from "./imports/consumer";
 // Step 11: the Durable Object class must be exported from the Worker's main
 // module, so Cloudflare can find it by the class_name in wrangler.jsonc.
 export { UserState } from "./state";
+// Step 13: the same for the Workflow class (class_name in wrangler.jsonc's "workflows").
+export { SalesReportWorkflow } from "./reports";
 
 // Created once, when the Worker starts. We pass a factory (not a server
 // instance), so the handler builds a fresh McpServer for every request, for

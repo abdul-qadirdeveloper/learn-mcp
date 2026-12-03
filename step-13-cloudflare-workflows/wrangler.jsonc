@@ -90,6 +90,19 @@
   // storage, the recommended backend (and the only one on the Free plan).
   // Never edit an applied migration: add a new tag instead.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserState"] }],
+  // Step 13: a Cloudflare Workflow, defined in THIS Worker (src/reports/workflow.ts,
+  // exported from src/index.ts), so the server that serves /mcp also starts
+  // and checks on it. env.SALES_REPORTS.create({ id, params }) starts a run.
+  // Nothing to create by hand: `wrangler deploy` registers the Workflow.
+  // The step number is in the name so a later step never shares this Workflow
+  // (and its runs) with this one.
+  "workflows": [
+    {
+      "name": "learn-mcp-step-13-sales-report",
+      "binding": "SALES_REPORTS",
+      "class_name": "SalesReportWorkflow"
+    }
+  ],
   // Step 12: Cloudflare Queues, for bulk order imports in the background.
   // This one Worker is both ends: bulk_import_orders (a tool) is the producer,
   // and the Worker's queue() handler (src/imports/consumer.ts) is the consumer.

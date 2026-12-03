@@ -227,7 +227,7 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
   const noWhere = async (db: Client) =>
     Object.fromEntries(
       await Promise.all(
-        ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "imports", "import_rows", "company_settings", "tenants"].map(async (t) => [t, (await db.query<{ n: number }>(`select count(*)::int as n from ${t}`)).rows[0]!.n]),
+        ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "imports", "import_rows", "reports", "company_settings", "tenants"].map(async (t) => [t, (await db.query<{ n: number }>(`select count(*)::int as n from ${t}`)).rows[0]!.n]),
       ),
     );
 
