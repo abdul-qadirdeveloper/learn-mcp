@@ -23,6 +23,8 @@ import { registerUpdateCompanyPlaybook } from "./tools/update-company-playbook";
 import { registerDraftOrderTools } from "./tools/draft-order";
 import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerGetImportStatus } from "./tools/get-import-status";
+import { registerStartSalesReport } from "./tools/start-sales-report";
+import { registerGetReportStatus } from "./tools/get-report-status";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -93,6 +95,13 @@ export function createServer(tenant: TenantContext): McpServer {
   registerBulkImportOrders(server, env.ORDER_IMPORTS, databaseUrl, tenant);
   // ...and how one is going: rows done, rows failed and why, finished or not.
   registerGetImportStatus(server, databaseUrl, tenant);
+
+  // Step 13: sales reports built by a Cloudflare Workflow (src/reports/). The
+  // tool records the report and starts a run (env.SALES_REPORTS) with the
+  // tenant envelope as its params, and answers at once...
+  registerStartSalesReport(server, env.SALES_REPORTS, databaseUrl, tenant);
+  // ...and how one is going, with a short summary once it is built.
+  registerGetReportStatus(server, env.SALES_REPORTS, databaseUrl, tenant);
 
   return server;
 }
