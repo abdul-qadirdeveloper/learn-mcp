@@ -51,9 +51,7 @@
     {
       "binding": "HYPERDRIVE",
       // The id printed by: npx wrangler hyperdrive create learn-mcp-step-13 --connection-string=... --caching-disabled
-      // TODO: placeholder until the step-13 Hyperdrive config exists. It is NOT
-      // step 12's id on purpose: a deploy fails instead of writing to step 12's branch.
-      "id": "00000000000000000000000000000000"
+      "id": "df2a8e79a5d847909775952ee38f272f"
     },
     {
       // Step 7: the enterprise company's OWN database (Neon project
@@ -64,8 +62,7 @@
       // Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE in .env.
       "binding": "HYPERDRIVE_ENTERPRISE",
       // The id printed by: npx wrangler hyperdrive create learn-mcp-step-13-enterprise --connection-string=... --caching-disabled
-      // TODO: placeholder until learn-mcp-step-13-enterprise exists (see above).
-      "id": "00000000000000000000000000000000"
+      "id": "95f75c9237894d2883182cd24d3c99fd"
     }
   ],
   // Step 7: Workers KV caches small, read-mostly per-company data (company
