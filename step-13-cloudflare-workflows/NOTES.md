@@ -74,8 +74,14 @@ npx vitest run test/reports/workflow.test.ts
 
 ## Reflection
 
-What I learned: <your own words>
+### What I learned
 
-What was hard, and how I got past it: <your own words>
+I learned how to use Cloudflare Workflows to run multi-step MCP jobs that save their progress, survive crashes, and pause safely while waiting for a human's approval.
 
-What I will learn next on my own: <your own words>
+### What was hard, and how I got past it
+
+Making sure every step could retry safely without duplicating data—and double-checking user permissions right before publishing—was tricky, so I designed idempotent steps and scoped every run to the signed-in tenant's database envelope.
+
+### What I will learn next on my own
+
+Next, I will explore Step 14 to see how the standard MCP Tasks extension builds on top of these background workflows.
