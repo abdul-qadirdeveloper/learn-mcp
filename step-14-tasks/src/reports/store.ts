@@ -23,16 +23,24 @@ export const MAX_PAGES = 200;
 
 export type ReportRow = { status: ReportStatus; started_by: string };
 
-/** Records a new report, before its Workflow run starts (start_sales_report, prompt 4). */
+/**
+ * Records a new report, before its Workflow run starts (src/reports/start.ts).
+ * Returns when it was recorded (ISO 8601, UTC): a task handle carries it as createdAt.
+ */
 export async function createReport(
   db: Client,
   r: { orgId: string; reportId: string; startedBy: string; requestId: string; from: string; to: string },
-): Promise<void> {
-  await db.query(
-    `insert into reports (org_id, report_id, started_by, request_id, period_from, period_to) values ($1, $2, $3, $4, $5, $6)`,
+): Promise<string> {
+  const { rows } = await db.query<{ created_at: string }>(
+    `insert into reports (org_id, report_id, started_by, request_id, period_from, period_to) values ($1, $2, $3, $4, $5, $6)
+     returning ${isoUtc("created_at")} as created_at`,
     [r.orgId, r.reportId, r.startedBy, r.requestId, r.from, r.to],
   );
+  return rows[0]!.created_at;
 }
+
+/** SQL for a timestamptz column as ISO 8601 in UTC, e.g. 2026-12-03T09:30:00Z. */
+export const isoUtc = (column: string) => `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 
 export async function loadReport(db: Client, orgId: string, reportId: string): Promise<ReportRow | undefined> {
   const { rows } = await db.query<ReportRow>("select status, started_by from reports where org_id = $1 and report_id = $2", [orgId, reportId]);

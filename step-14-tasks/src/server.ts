@@ -26,6 +26,8 @@ import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerGetReportStatus } from "./tools/get-report-status";
 import { registerApproveReport } from "./tools/approve-report";
+import { registerGenerateSalesReport } from "./tools/generate-sales-report";
+import { registerReportTasks } from "./tasks/report-tasks";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -105,6 +107,13 @@ export function createServer(tenant: TenantContext): McpServer {
   registerGetReportStatus(server, env.SALES_REPORTS, databaseUrl, tenant);
   // ...and (admins) approving a built report, which sends the event its run waits for.
   registerApproveReport(server, env.SALES_REPORTS, databaseUrl, tenant);
+
+  // Step 14: the same report as an MCP task (the Tasks extension), for clients
+  // that support it: generate_sales_report answers with a task handle, and
+  // tasks/get follows it to the finished report (src/tasks/). The three
+  // step 13 tools above stay as the fallback for clients that don't.
+  registerGenerateSalesReport(server, env.SALES_REPORTS, databaseUrl, tenant);
+  registerReportTasks(server, databaseUrl, tenant);
 
   return server;
 }

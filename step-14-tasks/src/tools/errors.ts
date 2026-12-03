@@ -19,12 +19,14 @@ export function toolError(message: string): CallToolResult {
  * leaks internal details and gives it no next step. The real error goes to the
  * Worker's logs (observability is on in wrangler.jsonc) for you to debug.
  */
-export function withErrorHandling<Args>(
+export function withErrorHandling<Args, Ctx = unknown>(
   toolName: string,
-  handler: (args: Args) => Promise<CallToolResult>,
+  // Step 14: the handler also gets the request context (ctx), which
+  // generate_sales_report reads to see whether the client supports Tasks.
+  handler: (args: Args, ctx?: Ctx) => Promise<CallToolResult>,
   options: { writes?: boolean; tenant?: TenantContext; checkWith?: string } = {},
-): (args: Args) => Promise<CallToolResult> {
-  return async (args) => {
+): (args: Args, ctx?: Ctx) => Promise<CallToolResult> {
+  return async (args, ctx) => {
     // Step 11: every write tool checks the user's rate limit first, before it
     // touches anything, so a refused call changes nothing.
     if (options.writes && options.tenant) {
@@ -32,7 +34,7 @@ export function withErrorHandling<Args>(
       if (refusal) return refusal;
     }
     try {
-      return await handler(args);
+      return await handler(args, ctx);
     } catch (error) {
       // A problem the tenant can fix (an unknown product, say): its message is meant for the model.
       if (error instanceof InputProblem) return toolError(error.message);
