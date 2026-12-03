@@ -29,6 +29,7 @@ import { registerApproveReport } from "./tools/approve-report";
 import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { registerReportTasks } from "./tasks/report-tasks";
 import { registerEvents } from "./events/protocol";
+import { registerListRecentEvents } from "./tools/list-recent-events";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -121,6 +122,8 @@ export function createServer(tenant: TenantContext): McpServer {
   // them, then delivered from a queue (src/events/). Clients poll them
   // (events/poll) or get them by webhook (events/subscribe).
   registerEvents(server, databaseUrl, tenant);
+  // ...and the same events as a plain tool, for clients without the extension.
+  registerListRecentEvents(server, databaseUrl, tenant);
 
   return server;
 }
