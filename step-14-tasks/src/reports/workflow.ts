@@ -3,9 +3,35 @@ import { NonRetryableError } from "cloudflare:workflows";
 import { databaseUrlFor, placementOf } from "../db/router";
 import { forTenant } from "../db/tenant";
 import { resolveTenant } from "../tenant";
-import { mergePages, type PageTotals } from "./aggregate";
-import { APPROVAL_EVENT, APPROVAL_TIMEOUT, approvalEventSchema, reportParamsSchema, type ApprovalEvent, type ReportParams } from "./params";
-import { loadReport, MAX_PAGES, publishReport, readOrdersPage, recordProgress, saveResult, stopReport, type PageCursor } from "./store";
+import { mergePages, monthsIn, type PageTotals } from "./aggregate";
+import {
+  APPROVAL_EVENT,
+  APPROVAL_TIMEOUT,
+  approvalEventSchema,
+  CONFIRM_EVENT,
+  CONFIRM_KEY,
+  CONFIRM_TIMEOUT,
+  confirmEventSchema,
+  needsConfirmation,
+  reportParamsSchema,
+  type ApprovalEvent,
+  type ConfirmEvent,
+  type ReportParams,
+} from "./params";
+import {
+  askConfirmation,
+  cancelReport,
+  loadReport,
+  MAX_PAGES,
+  measureReport,
+  publishReport,
+  readOrdersPage,
+  recordProgress,
+  saveResult,
+  stopReport,
+  type InputRequest,
+  type PageCursor,
+} from "./store";
 
 /**
  * Step 13: generate_sales_report, a Cloudflare Workflow.
@@ -39,6 +65,13 @@ import { loadReport, MAX_PAGES, publishReport, readOrdersPage, recordProgress, s
  * THE STEPS, and why each is safe to repeat:
  *   1. check-starter       reads only, plus a "refused" write that changes a
  *                          running report only once (status = 'running').
+ *      measure-report      (step 14) a count, and a write of the same totals
+ *                          however many times it runs.
+ *      ask-confirmation    (step 14, over a year only) saves the open question;
+ *                          only a report not yet past this point changes.
+ *      wait-for-confirmation  step.waitForEvent, like wait-for-approval.
+ *      check-confirmation  re-checks who answered and that they're still a
+ *                          member; cancelReport only changes a running report.
  *   2. read-orders-page-N  reads one fixed page of orders (same cursor, same
  *                          order, same rows on a replay); its one write,
  *                          pages_read = greatest(pages_read, N), gives the same
@@ -71,7 +104,7 @@ const DB_STEP: WorkflowStepConfig = {
 };
 
 /** What a run ends with (the instance's output, shown by `wrangler workflows instances describe`). */
-export type RunOutcome = { status: "published" | "refused" | "expired"; reportId: string };
+export type RunOutcome = { status: "published" | "refused" | "expired" | "cancelled"; reportId: string };
 
 export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
   async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep): Promise<RunOutcome> {
@@ -91,6 +124,31 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
       if (!start.ok) return { status: "refused", reportId: p.reportId };
       const where = { databaseBinding: start.databaseBinding };
 
+      // Step 14: how big is it? Counted once, up front, so progress can say
+      // "page 3 of 7" (the task's statusMessage) and a long report can tell
+      // the user its size before they confirm it.
+      const size = await step.do("measure-report", DB_STEP, () =>
+        forTenant({ tenant: p.tenant, databaseUrl: databaseUrlFor(this.env, where) }, (db) => measureReport(db, p.tenant.orgId, p.reportId, p)),
+      );
+
+      // Step 14: more than a year of orders? Ask the user first. The task shows
+      // "input_required" with a form stating the size; tasks/update sends the
+      // answer as an event, and this run sleeps (costing nothing) until then.
+      if (needsConfirmation(p)) {
+        const request: InputRequest = { key: CONFIRM_KEY, months: monthsIn(p).length, orders: size.orders, pages: size.pages };
+        await step.do("ask-confirmation", DB_STEP, () =>
+          forTenant({ tenant: p.tenant, databaseUrl: databaseUrlFor(this.env, where) }, (db) => askConfirmation(db, p.tenant.orgId, p.reportId, request)),
+        );
+        let answer: unknown = null;
+        try {
+          answer = (await step.waitForEvent<ConfirmEvent>("wait-for-confirmation", { type: CONFIRM_EVENT, timeout: CONFIRM_TIMEOUT })).payload;
+        } catch {
+          // No answer in time: stop, with a reason (answer stays null).
+        }
+        const go = await step.do("check-confirmation", DB_STEP, () => this.checkConfirmation(p, answer, request));
+        if (!go) return { status: "cancelled", reportId: p.reportId };
+      }
+
       // 2. Read and add up the orders, one page per step. The cursor for the
       //    next page comes from the previous step's SAVED result, so on a replay
       //    the same pages are read in the same order.
@@ -104,7 +162,8 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
         const page = await step.do(`read-orders-page-${n}`, DB_STEP, () =>
           forTenant({ tenant: p.tenant, databaseUrl: databaseUrlFor(this.env, where) }, async (db) => {
             const result = await readOrdersPage(db, p.tenant.orgId, p, cursor);
-            await recordProgress(db, p.tenant.orgId, p.reportId, "reading", n);
+            // After the last page, the run moves on to adding up the totals.
+            await recordProgress(db, p.tenant.orgId, p.reportId, result.next ? "reading" : "computing", n);
             return result;
           }),
         );
@@ -185,6 +244,49 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
     });
     if (!ok) console.warn(JSON.stringify({ event: "report_refused", ...idsOf(p), member: Boolean(tenant) }));
     return ok ? { ok: true, databaseBinding: placement.databaseBinding } : { ok: false };
+  }
+
+  /**
+   * Step 14, authority at run time: the size answer arrived (or didn't). Go on
+   * only if ALL of these hold, checked NOW, right before reading any orders:
+   *   * there is an answer, for this question (the key);
+   *   * it came from the same company and user who started the report (the
+   *     responder's envelope is built from THEIR verified token by tasks/update,
+   *     never from input);
+   *   * that user is still a member of the company, in the auth database: they
+   *     may have been removed while the report waited;
+   *   * they said yes.
+   * Otherwise the report is cancelled with a reason that says which, and the
+   * task shows "cancelled". Safe to repeat: cancelReport only changes a report
+   * that is still running.
+   */
+  private async checkConfirmation(p: ReportParams, payload: unknown, request: InputRequest): Promise<boolean> {
+    const { orgId, userId, requestId } = p.tenant;
+    const event = confirmEventSchema.safeParse(payload);
+    const fromStarter = event.success && event.data.responder.orgId === orgId && event.data.responder.userId === userId;
+    // Membership now, whatever the answer (also explains a missing answer).
+    const memberNow = await resolveTenant(this.env.DB, { orgId, userId }, requestId, (id) => placementOf(this.env, id));
+    const size = `${request.months}-month report (${request.orders.toLocaleString("en-US")} orders)`;
+    const refusal = !memberNow
+      ? `Cancelled: the user who started this ${size} was removed from the company while it waited for confirmation, so nothing was read.`
+      : payload === null
+        ? `Cancelled: nobody confirmed this ${size} within ${CONFIRM_TIMEOUT}. Start it again if it's still needed.`
+        : !fromStarter
+          ? `Cancelled: the answer didn't come from the user who started this ${size}, so it wasn't built.`
+          : !event.data!.confirmed
+            ? `Cancelled: you chose not to build this ${size}. Try a shorter period, such as a calendar year.`
+            : null;
+
+    return this.inCompanyDatabase(p, async (db) => {
+      if (refusal) {
+        await cancelReport(db, orgId, p.reportId, refusal);
+        console.warn(JSON.stringify({ event: "report_cancelled", ...idsOf(p), member: Boolean(memberNow), answered: payload !== null, from_starter: fromStarter }));
+        return false;
+      }
+      await recordProgress(db, orgId, p.reportId, "reading");
+      console.log(JSON.stringify({ event: "report_confirmed", ...idsOf(p), months: request.months, orders: request.orders }));
+      return true;
+    });
   }
 
   /** Re-checks the starter's membership, then saves the report. Returns false if it was refused instead. */

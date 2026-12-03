@@ -33,12 +33,13 @@ export async function startReport(
   workflow: Env["SALES_REPORTS"],
   databaseUrl: string,
   tenant: TenantContext,
-  year: number | undefined,
+  /** A calendar year, or (step 14) the last N full months, or neither: the last 12 months. */
+  span: { year?: number; months?: number },
   /** How the model should check on a report that is already running. */
   checkWith: (reportId: string | null) => string,
 ): Promise<StartOutcome> {
-  const period = periodFor(year, new Date());
-  if (!period) return { ok: false, error: toolError(`There's nothing to report for ${year} yet: it hasn't started. Choose this year or an earlier one.`) };
+  const period = periodFor(span.year, new Date(), span.months);
+  if (!period) return { ok: false, error: toolError(`There's nothing to report for ${span.year} yet: it hasn't started. Choose this year or an earlier one.`) };
 
   // A random UUID: 122 random bits, so a report (and task) id can't be guessed.
   const reportId = crypto.randomUUID();
@@ -98,15 +99,15 @@ export async function startReport(
 
 /**
  * The period for a year (January to December, or to today for this year), or
- * the last 12 full months when no year is given. Null for a year that hasn't
- * started. Dates are UTC.
+ * the last `months` full months (12 when neither is given). Null for a year
+ * that hasn't started. Dates are UTC.
  */
-export function periodFor(year: number | undefined, now: Date): Period | null {
+export function periodFor(year: number | undefined, now: Date, months = 12): Period | null {
   const today = now.toISOString().slice(0, 10);
   if (year === undefined) {
-    // The first day of this month, a year back, to the last day of last month.
+    // The first day of this month, `months` back, to the last day of last month.
     const firstOfThisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const from = new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), 1));
+    const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1));
     const to = new Date(firstOfThisMonth.getTime() - 86_400_000);
     return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
   }

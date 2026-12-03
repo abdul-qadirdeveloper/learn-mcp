@@ -13,8 +13,11 @@ import type { Bucket, PageTotals, SalesReport } from "./aggregate";
  * already moved on, so the write matches nothing and changes nothing.
  */
 
-export type ReportStatus = "running" | "awaiting_approval" | "published" | "refused" | "expired" | "failed";
-export type ReportStage = "queued" | "checking" | "reading" | "computing" | "saving" | "awaiting_approval" | "publishing" | "done";
+export type ReportStatus = "running" | "awaiting_approval" | "published" | "refused" | "expired" | "failed" | "cancelled";
+export type ReportStage = "queued" | "checking" | "awaiting_confirmation" | "reading" | "computing" | "saving" | "awaiting_approval" | "publishing" | "done";
+
+/** Step 14: the open size question of a report waiting for confirmation (migration 0015). */
+export type InputRequest = { key: string; months: number; orders: number; pages: number };
 
 /** Orders per page: one page's totals stay a few kilobytes, and one query stays well under a second. */
 export const ORDERS_PER_PAGE = 500;
@@ -47,13 +50,79 @@ export async function loadReport(db: Client, orgId: string, reportId: string): P
   return rows[0];
 }
 
-/** Records where a running report is. Only a running report changes, and pages_read never goes backwards. */
-export async function recordProgress(db: Client, orgId: string, reportId: string, stage: ReportStage, pagesRead = 0): Promise<void> {
+/**
+ * Records where a running report is. Only a running report changes, and
+ * pages_read never goes backwards. Moving on from a stage clears any open
+ * size question (step 14).
+ */
+export async function recordProgress(db: Client, orgId: string, reportId: string, stage: Exclude<ReportStage, "awaiting_confirmation">, pagesRead = 0): Promise<void> {
   await db.query(
-    `update reports set stage = $3, pages_read = greatest(pages_read, $4)
+    `update reports set stage = $3, pages_read = greatest(pages_read, $4), input_request = null, updated_at = now()
      where org_id = $1 and report_id = $2 and status = 'running'`,
     [orgId, reportId, stage, pagesRead],
   );
+}
+
+/**
+ * Step 14: how big a report is (orders and pages in its period), counted
+ * before it reads anything, so progress can say "page 3 of 7" and a long
+ * report can tell the user its size. Writes only to a running report.
+ */
+export async function measureReport(db: Client, orgId: string, reportId: string, period: { from: string; to: string }): Promise<{ orders: number; pages: number }> {
+  const { rows } = await db.query<{ orders: number }>(
+    "select count(*)::int as orders from orders where org_id = $1 and order_date between $2::date and $3::date",
+    [orgId, period.from, period.to],
+  );
+  const orders = rows[0]?.orders ?? 0;
+  const pages = Math.max(1, Math.ceil(orders / ORDERS_PER_PAGE));
+  await db.query(
+    `update reports set orders_total = $3, pages_total = $4, updated_at = now()
+     where org_id = $1 and report_id = $2 and status = 'running'`,
+    [orgId, reportId, orders, pages],
+  );
+  return { orders, pages };
+}
+
+/**
+ * Step 14: the report waits for the user to confirm its size. The open
+ * question is saved with it, so tasks/get (on any copy of the Worker) can show
+ * it as the task's input request. Only a running report that isn't already
+ * past this point changes, so asking twice asks once.
+ */
+export async function askConfirmation(db: Client, orgId: string, reportId: string, request: InputRequest): Promise<void> {
+  await db.query(
+    `update reports set stage = 'awaiting_confirmation', input_request = $3::jsonb, updated_at = now()
+     where org_id = $1 and report_id = $2 and status = 'running' and stage in ('queued', 'checking')`,
+    [orgId, reportId, JSON.stringify(request)],
+  );
+}
+
+/**
+ * Step 14: tasks/update got an answer. Closes the open question at once, so
+ * the next tasks/get shows "working" again instead of asking twice. Returns
+ * whether this call closed it (a repeated answer finds nothing to close).
+ */
+export async function closeConfirmation(db: Client, orgId: string, reportId: string): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `update reports set stage = 'checking', input_request = null, updated_at = now()
+     where org_id = $1 and report_id = $2 and status = 'running' and stage = 'awaiting_confirmation'`,
+    [orgId, reportId],
+  );
+  return rowCount === 1;
+}
+
+/**
+ * Step 14: cancels a report that is still being built (tasks/cancel). Only a
+ * RUNNING report changes: one that finished meanwhile is a completed task,
+ * and a completed task never changes. Returns whether it was cancelled.
+ */
+export async function cancelReport(db: Client, orgId: string, reportId: string, reason: string): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `update reports set status = 'cancelled', stage = 'done', input_request = null, status_reason = left($3, 500), finished_at = now(), updated_at = now()
+     where org_id = $1 and report_id = $2 and status = 'running'`,
+    [orgId, reportId, reason],
+  );
+  return rowCount === 1;
 }
 
 /** Where the next page starts: just after this order. */
@@ -139,7 +208,7 @@ export async function readOrdersPage(
  */
 export async function saveResult(db: Client, orgId: string, reportId: string, report: SalesReport): Promise<void> {
   await db.query(
-    `update reports set result = $3::jsonb, status = 'awaiting_approval', stage = 'awaiting_approval'
+    `update reports set result = $3::jsonb, status = 'awaiting_approval', stage = 'awaiting_approval', input_request = null, updated_at = now()
      where org_id = $1 and report_id = $2 and status = 'running'`,
     [orgId, reportId, JSON.stringify(report)],
   );
@@ -152,7 +221,7 @@ export async function saveResult(db: Client, orgId: string, reportId: string, re
  */
 export async function publishReport(db: Client, orgId: string, reportId: string, approvedBy: string): Promise<boolean> {
   const { rowCount } = await db.query(
-    `update reports set status = 'published', stage = 'done', approved_by = $3, approved_at = now(), published_at = now(), finished_at = now()
+    `update reports set status = 'published', stage = 'done', approved_by = $3, approved_at = now(), published_at = now(), finished_at = now(), updated_at = now()
      where org_id = $1 and report_id = $2 and status = 'awaiting_approval'`,
     [orgId, reportId, approvedBy],
   );
@@ -166,7 +235,7 @@ export async function publishReport(db: Client, orgId: string, reportId: string,
  */
 export async function stopReport(db: Client, orgId: string, reportId: string, status: "refused" | "expired" | "failed", reason: string): Promise<void> {
   await db.query(
-    `update reports set status = $3, stage = 'done', status_reason = left($4, 500), finished_at = now()
+    `update reports set status = $3, stage = 'done', input_request = null, status_reason = left($4, 500), finished_at = now(), updated_at = now()
      where org_id = $1 and report_id = $2 and status in ('running', 'awaiting_approval')`,
     [orgId, reportId, status, reason],
   );

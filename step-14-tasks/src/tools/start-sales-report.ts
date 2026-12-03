@@ -66,7 +66,7 @@ export function registerStartSalesReport(server: McpServer, workflow: Env["SALES
     withErrorHandling(
       "start_sales_report",
       async ({ year }: Input) => {
-        const started = await startReport(workflow, databaseUrl, tenant, year, checkWithStatusTool);
+        const started = await startReport(workflow, databaseUrl, tenant, { year }, checkWithStatusTool);
         if (!started.ok) return started.error;
         return startedResult(started.reportId, started.period);
       },

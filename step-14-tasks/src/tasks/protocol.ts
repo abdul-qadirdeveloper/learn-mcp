@@ -19,11 +19,13 @@ import { z } from "zod";
  *      resultType "task", the taskId and status "working".
  *   3. The client polls tasks/get { taskId } every pollIntervalMs:
  *        working          still going (statusMessage says how far)
- *        input_required   waiting for the user (inputRequests, prompt 4)
+ *        input_required   waiting for the user: inputRequests holds an
+ *                         elicitation form; the client shows it and sends
+ *                         the answer with tasks/update { taskId, inputResponses }
  *        completed        done: `result` is the tool's result, which may
  *                         itself be an error (isError: true)
  *        failed           a protocol (JSON-RPC) error only
- *        cancelled        stopped by tasks/cancel (prompt 4)
+ *        cancelled        stopped by tasks/cancel (or the user said no)
  *      The last three are terminal: once reached, the status never changes.
  *
  * SECURITY. A taskId is a random UUID, too many possibilities to guess, and
@@ -59,14 +61,31 @@ export type Task = {
   pollIntervalMs?: number;
 };
 
-/** What tasks/get returns: the task, plus its result once completed (prompt 4 adds inputRequests). */
-export type DetailedTask = Task & { result?: CallToolResult };
+/**
+ * What the task waits for while input_required: standard server requests
+ * (here an elicitation/create form), keyed by a name the client echoes back
+ * in tasks/update. A key is never reused within one task.
+ */
+export type InputRequests = Record<string, { method: "elicitation/create"; params: Record<string, unknown> }>;
+
+/** What tasks/get returns: the task, plus its open questions or its result. */
+export type DetailedTask = Task & { inputRequests?: InputRequests; result?: CallToolResult };
 
 /** A tools/call answered with a task handle instead of a result. */
 export type CreateTaskResult = Task & { resultType: "task" };
 
 /** tasks/get params. The id is checked as a UUID in the handler, so a malformed one is just "not found". */
 export const getTaskParams = z.object({ taskId: z.string().max(200) });
+
+/** tasks/cancel params: the same. */
+export const cancelTaskParams = getTaskParams;
+
+/**
+ * tasks/update params. The answers (inputResponses, keyed like the
+ * inputRequests they answer) are lifted out by the SDK and read from
+ * ctx.mcpReq.inputResponses, so only the id is checked here.
+ */
+export const updateTaskParams = getTaskParams;
 
 /**
  * Did the client that sent THIS request say it supports Tasks? Under the

@@ -34,8 +34,9 @@ const inputSchema = z.object({
 });
 type Input = z.infer<typeof inputSchema>;
 
-const STATUSES = ["running", "awaiting_approval", "published", "refused", "expired", "failed"] as const satisfies readonly ReportStatus[];
-const STAGES = ["queued", "checking", "reading", "computing", "saving", "awaiting_approval", "publishing", "done"] as const satisfies readonly ReportStage[];
+// Step 14 adds the cancelled status and the awaiting_confirmation stage (migration 0015).
+const STATUSES = ["running", "awaiting_approval", "published", "refused", "expired", "failed", "cancelled"] as const satisfies readonly ReportStatus[];
+const STAGES = ["queued", "checking", "awaiting_confirmation", "reading", "computing", "saving", "awaiting_approval", "publishing", "done"] as const satisfies readonly ReportStage[];
 const RUN_STATUSES = ["queued", "running", "paused", "errored", "terminated", "complete", "waiting", "waitingForPause", "unknown"] as const;
 
 const lineSchema = z.object({ label: z.string(), revenue: z.number() });
@@ -88,7 +89,7 @@ export function registerGetReportStatus(server: McpServer, workflow: Env["SALES_
         `Once the report is built it also gives a short summary: total revenue, orders and units, the best month, and the top ${TOP_IN_SUMMARY} products and customers. ` +
         `Without a report_id it lists the ${RECENT_REPORTS} most recent reports you can see: your own, or, for a company admin, everyone's in the company. Shows only your current company's reports. ` +
         "A report is usually built within a minute; if it is still running, wait a little before checking again rather than checking repeatedly. " +
-        "Status awaiting_approval means it is built and waits for a company admin to approve it; refused, expired and failed come with the reason.",
+        "Status awaiting_approval means it is built and waits for a company admin to approve it; refused, expired, failed and cancelled come with the reason.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -179,7 +180,12 @@ const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 
 function describe(r: ReportSummary): string {
   const head = `Report ${r.report_id} (${r.period.from} to ${r.period.to}${r.started_by_me ? "" : ", started by a colleague"}): `;
   if (r.status === "running") {
-    const where = r.stage === "reading" ? `reading orders, ${r.pages_read} page${r.pages_read === 1 ? "" : "s"} done` : r.stage;
+    const where =
+      r.stage === "reading"
+        ? `reading orders, ${r.pages_read} page${r.pages_read === 1 ? "" : "s"} done`
+        : r.stage === "awaiting_confirmation"
+          ? "waiting for the user who started it to confirm its size, in their MCP client"
+          : r.stage;
     return `${head}still being built (${where}${r.run_status ? `; run ${r.run_status}` : ""}).`;
   }
   if (!r.summary) return `${head}${r.status}: ${r.error ?? "no reason recorded"}.`;

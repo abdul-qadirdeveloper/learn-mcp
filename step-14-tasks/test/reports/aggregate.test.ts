@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mergePages, monthsIn, TOP_N, type Bucket, type PageTotals } from "../../src/reports/aggregate";
-import { oneYearAfter, reportParamsSchema } from "../../src/reports/params";
+import { needsConfirmation, oneYearAfter, reportParamsSchema } from "../../src/reports/params";
 
 // Step 13: the pure parts of the sales report Workflow. No database needed.
 
@@ -82,8 +82,15 @@ describe("report params", () => {
     expect(oneYearAfter("2024-02-29")).toBe("2025-03-01");
   });
 
-  it("refuse a period over a year, backwards, a bad envelope or a bad id", () => {
-    expect(reportParamsSchema.safeParse({ ...ok, to: "2026-01-01" }).success).toBe(false);
+  it("step 14: accept up to two years (over one needs the user's confirmation), and know which need it", () => {
+    expect(reportParamsSchema.safeParse({ ...ok, to: "2026-06-30" }).success).toBe(true);
+    expect(reportParamsSchema.safeParse({ ...ok, to: "2026-12-31" }).success).toBe(true);
+    expect(needsConfirmation({ from: ok.from, to: ok.to })).toBe(false);
+    expect(needsConfirmation({ from: ok.from, to: "2026-01-01" })).toBe(true);
+  });
+
+  it("refuse a period over two years, backwards, a bad envelope or a bad id", () => {
+    expect(reportParamsSchema.safeParse({ ...ok, to: "2027-01-01" }).success).toBe(false);
     expect(reportParamsSchema.safeParse({ ...ok, from: "2025-12-31", to: "2025-01-01" }).success).toBe(false);
     expect(reportParamsSchema.safeParse({ ...ok, tenant: { orgId: "org:other", userId: "u", requestId: "r" } }).success).toBe(false);
     expect(reportParamsSchema.safeParse({ ...ok, reportId: "not-a-uuid" }).success).toBe(false);

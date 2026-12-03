@@ -19,7 +19,10 @@ const row = (over: Partial<Parameters<typeof taskFromRow>[0]> = {}) => ({
   status: "running" as const,
   stage: "reading" as const,
   pages_read: 3,
-  status_reason: null,
+  pages_total: 7 as number | null,
+  orders_total: 3_200 as number | null,
+  input_request: null as { key: string; months: number; orders: number; pages: number } | null,
+  status_reason: null as string | null,
   result: null,
   created_at: "2026-12-03T09:00:00Z",
   last_updated_at: "2026-12-03T09:00:00Z",
@@ -38,8 +41,25 @@ describe("taskFromRow", () => {
   it("a running report is a working task that says how far it has got, with a poll interval", () => {
     const task = taskFromRow(row());
     expect(task).toMatchObject({ status: "working", pollIntervalMs: 5000, ttlMs: expect.any(Number) });
-    expect(task.statusMessage).toContain("3 pages");
+    expect(task.statusMessage).toBe("Reading orders: page 3 of 7 done (3,200 orders).");
     expect(task.result).toBeUndefined();
+  });
+
+  it("a report waiting for its size to be confirmed is input_required, with an elicitation form that states the size", () => {
+    const task = taskFromRow(row({ stage: "awaiting_confirmation", pages_read: 0, input_request: { key: "confirm-report-size", months: 18, orders: 9_000, pages: 18 } }));
+    expect(task.status).toBe("input_required");
+    const request = task.inputRequests?.["confirm-report-size"];
+    expect(request?.method).toBe("elicitation/create");
+    expect(request?.params).toMatchObject({ mode: "form", requestedSchema: { required: ["confirm"], properties: { confirm: { type: "boolean", default: false } } } });
+    expect(request?.params.message).toContain("18 months");
+    expect(request?.params.message).toContain("9,000 orders");
+  });
+
+  it("a cancelled report is a cancelled task, with the reason", () => {
+    const task = taskFromRow(row({ status: "cancelled", stage: "done", status_reason: "Cancelled at your request before it was finished." }));
+    expect(task).toMatchObject({ status: "cancelled", statusMessage: "Cancelled at your request before it was finished." });
+    expect(task.result).toBeUndefined();
+    expect(task.pollIntervalMs).toBeUndefined();
   });
 
   it("a built report is a completed task whose result is the summary, whatever happens to its approval later", () => {

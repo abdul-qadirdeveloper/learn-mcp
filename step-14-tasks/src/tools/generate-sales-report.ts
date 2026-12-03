@@ -4,7 +4,7 @@ import { startReport } from "../reports/start";
 import { clientSupportsTasks } from "../tasks/protocol";
 import { createdTask } from "../tasks/report-tasks";
 import type { TenantContext } from "../tenant";
-import { withErrorHandling } from "./errors";
+import { toolError, withErrorHandling } from "./errors";
 import { checkWithStatusTool, startedResult, yearInput } from "./start-sales-report";
 
 /**
@@ -29,7 +29,19 @@ import { checkWithStatusTool, startedResult, yearInput } from "./start-sales-rep
  * as start_sales_report's.
  */
 
-const inputSchema = z.object({ year: yearInput });
+const inputSchema = z.object({
+  year: yearInput,
+  months: z
+    .number()
+    .int("months must be a whole number of months.")
+    .min(1, "months must be at least 1.")
+    .max(24, "A report covers at most 24 months.")
+    .optional()
+    .describe(
+      "Instead of a year: the last N full months, 1 to 24 (for example 18 for the last 18 months). " +
+        "Over 12 months, the user is asked to confirm the report's size before it is built. Leave out both year and months for the last 12 months.",
+    ),
+});
 type Input = z.infer<typeof inputSchema>;
 
 export function registerGenerateSalesReport(server: McpServer, workflow: Env["SALES_REPORTS"], databaseUrl: string, tenant: TenantContext): void {
@@ -38,9 +50,10 @@ export function registerGenerateSalesReport(server: McpServer, workflow: Env["SA
     {
       title: "Generate a sales report",
       description:
-        "Build a sales report for the user's company: revenue, orders and units by month, plus the top products and customers, for one year. " +
-        "Use it when the user asks for a yearly, annual or 12-month sales report. For a quick look at sales, use get_sales_summary instead, which answers at once. " +
-        "It runs in the background, usually for under a minute. If your client supports MCP tasks, this returns a task you can follow, and the finished report is the task's result. " +
+        "Build a sales report for the user's company: revenue, orders and units by month, plus the top products and customers, for a calendar year or the last 1 to 24 months. " +
+        "Use it when the user asks for a yearly, annual or multi-month sales report. For a quick look at sales, use get_sales_summary instead, which answers at once. " +
+        "It runs in the background, usually for under a minute. If your client supports MCP tasks, this returns a task you can follow (and cancel), and the finished report is the task's result. " +
+        "A report over 12 months first asks the user to confirm its size (it needs MCP tasks). " +
         "Otherwise it returns a report_id: call get_report_status with it to follow the report and read its summary. " +
         "A finished report waits for a company admin to approve it (approve_report) before it is published. " +
         "Each user can build one report at a time. Never call this again just because a report seems slow.",
@@ -50,9 +63,17 @@ export function registerGenerateSalesReport(server: McpServer, workflow: Env["SA
     },
     withErrorHandling(
       "generate_sales_report",
-      async ({ year }: Input, ctx?: ServerContext): Promise<CallToolResult> => {
+      async ({ year, months }: Input, ctx?: ServerContext): Promise<CallToolResult> => {
+        if (year !== undefined && months !== undefined) return toolError("Give either year or months, not both.");
         const asTask = clientSupportsTasks(ctx);
-        const started = await startReport(workflow, databaseUrl, tenant, year, (running) =>
+        // Over a year needs the user's confirmation, which reaches the run through
+        // tasks/update. A client without Tasks has no way to send it.
+        if (!asTask && months !== undefined && months > 12) {
+          return toolError(
+            `A report over 12 months needs the user to confirm its size, and this client can't do that (it doesn't support MCP tasks). Nothing was started. Offer a report of 12 months or less, or a calendar year, instead.`,
+          );
+        }
+        const started = await startReport(workflow, databaseUrl, tenant, { year, months }, (running) =>
           asTask && running ? `Follow it with tasks/get for task "${running}" (or get_report_status)` : checkWithStatusTool(running),
         );
         if (!started.ok) return started.error;

@@ -113,7 +113,7 @@ export function createServer(tenant: TenantContext): McpServer {
   // tasks/get follows it to the finished report (src/tasks/). The three
   // step 13 tools above stay as the fallback for clients that don't.
   registerGenerateSalesReport(server, env.SALES_REPORTS, databaseUrl, tenant);
-  registerReportTasks(server, databaseUrl, tenant);
+  registerReportTasks(server, env.SALES_REPORTS, databaseUrl, tenant);
 
   return server;
 }

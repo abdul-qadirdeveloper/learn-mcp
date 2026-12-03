@@ -35,6 +35,16 @@ export async function getTask(token: string, taskId: string): Promise<RpcRespons
   return (await readBody(await postMcp(token, "tasks/get", { _meta: tasksMeta, taskId }, taskId))) as never;
 }
 
+/** tasks/update: answers the task's open input requests. */
+export async function updateTask(token: string, taskId: string, inputResponses: Record<string, unknown>): Promise<RpcResponse<Record<string, unknown>>> {
+  return (await readBody(await postMcp(token, "tasks/update", { _meta: tasksMeta, taskId, inputResponses }, taskId))) as never;
+}
+
+/** tasks/cancel. */
+export async function cancelTask(token: string, taskId: string): Promise<RpcResponse<Record<string, unknown>>> {
+  return (await readBody(await postMcp(token, "tasks/cancel", { _meta: tasksMeta, taskId }, taskId))) as never;
+}
+
 /** Polls tasks/get until the task leaves "working" (much faster than a real client would). */
 export async function waitForTask(token: string, taskId: string): Promise<TaskBody> {
   for (let i = 0; i < 80; i++) {
