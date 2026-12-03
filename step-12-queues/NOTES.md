@@ -47,14 +47,23 @@ In the Cloudflare dashboard: **Storage & databases** (or **Compute (Workers)**, 
 
 From the terminal: `npx wrangler queues list` and `npx wrangler queues info learn-mcp-step-12-order-imports`.
 
-## Queue or Workflow?
+## 1. Queue or Workflow?
 
-<!-- Your own words: when would you pick a Queue, and when a Workflow (step 13), for a job like this one? -->
+What a queue gives you: Since the CSV splits into independent batches of 50 rows, a queue lets them run in parallel without blocking each other. If one batch hits a database blip, only that batch retries or goes to the dead-letter queue while the rest of the import finishes fine.
+Where a queue falls short: Queues don't care about step order, can't pause for hours waiting on a manager's approval, and only track individual messages rather than giving you one clean status for the entire job (which I had to fill in here using the `imports` table and `get_import_status`).
 
-## When clients support file uploads
+- I'd use a Queue when… I have lots of small, independent chunks of work to process in the background with retries, and I don't care what order they finish in.
+- I'd use a Workflow when… I have one multi-step job that must run in a strict order, pause to wait on an external event or human approval, and keep one overall status from start to finish.
 
-<!-- Your own words: how would bulk_import_orders change with MCP's File Uploads extension? (Hint from the README: the server hands out an upload target, such as a pre-signed upload to R2 under an org:<orgId>: key, and the tool then takes the file's key instead of its text.) -->
+## 2. When clients support file uploads
 
-## Reflection
+- What the tool takes instead of `csv`: It would take a file reference or storage key instead of the raw CSV string.
+- Where the file lives: Directly in Cloudflare R2 under a tenant-isolated path like `org:<orgId>:<importId>.csv`—and the server builds that key from the signed-in company, never from the model.
+- Which limits could be raised: Since the file uploads straight to R2 and never touches the LLM's context window, we can drop the 100,000-character cap and handle much larger files without worrying about the model accidentally altering rows.
+- Who reads the file: The tool only needs to check the header and queue the job, while the queue consumer reads and parses the actual CSV rows from R2 in the background.
 
-<!-- Three lines in your own words: what you learned, what was hard and how you got past it, and what you will learn next on your own. -->
+## 3. Reflection
+
+What I learned: Cloudflare Queues use at-least-once delivery, so keying database writes by importId and rowNumber makes every insert safe to repeat without creating duplicate orders on a retry.
+
+What was hard, and how I got past it: Setting up the separate Neon branches and cleaning up the right Hyperdrive configs without breaking earlier steps took careful checking, and verifying each binding ID in wrangler.jsonc before deploying kept everything isolated.
