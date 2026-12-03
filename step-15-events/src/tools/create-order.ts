@@ -1,8 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { Client } from "pg";
 import { z } from "zod";
-import type { TenantContext } from "../tenant";
+import { tenantEnvelope, type TenantContext } from "../tenant";
 import { forTenant } from "../db/tenant";
+import { recordOrderEvents } from "../events/outbox";
+import { publishEvents } from "../events/publish";
 import { InputProblem, withErrorHandling } from "./errors";
 
 const MAX_ORDER_NUMBER = 99_999; // orders.order_number is SO- plus five digits
@@ -95,7 +97,16 @@ export function registerCreateOrder(server: McpServer, databaseUrl: string, tena
       "create_order",
       async ({ customer, items, order_date }: Input) => {
         const orderDate = checkOrderDate(order_date);
-        const order = await forTenant({ tenant, databaseUrl }, (db) => insertOrder(db, tenant.orgId, customer, items, orderDate));
+        const envelope = tenantEnvelope(tenant);
+        // Step 15: the order AND its events, in one transaction (the outbox).
+        const { order, events } = await forTenant({ tenant, databaseUrl }, async (db) => {
+          const order = await insertOrder(db, tenant.orgId, customer, items, orderDate);
+          return { order, events: await recordOrderEvents(db, envelope, order) };
+        });
+        // Only after COMMIT: put the events on the queue. A failure here is
+        // logged, not thrown (the sweep sends them later), and no subscriber's
+        // webhook is ever called from inside this tool call.
+        await publishEvents(envelope, events);
         return { content: [{ type: "text", text: describeOrder("Created", order) }], structuredContent: order };
       },
       { writes: true, tenant },

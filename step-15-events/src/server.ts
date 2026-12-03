@@ -28,6 +28,7 @@ import { registerGetReportStatus } from "./tools/get-report-status";
 import { registerApproveReport } from "./tools/approve-report";
 import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { registerReportTasks } from "./tasks/report-tasks";
+import { registerEvents } from "./events/protocol";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -114,6 +115,12 @@ export function createServer(tenant: TenantContext): McpServer {
   // step 13 tools above stay as the fallback for clients that don't.
   registerGenerateSalesReport(server, env.SALES_REPORTS, databaseUrl, tenant);
   registerReportTasks(server, env.SALES_REPORTS, databaseUrl, tenant);
+
+  // Step 15: business events (the Events extension): order.created and
+  // sales.threshold_reached, written to an outbox with the order that causes
+  // them, then delivered from a queue (src/events/). Clients poll them
+  // (events/poll) or get them by webhook (events/subscribe).
+  registerEvents(server, databaseUrl, tenant);
 
   return server;
 }

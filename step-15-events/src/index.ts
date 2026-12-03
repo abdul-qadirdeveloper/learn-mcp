@@ -8,12 +8,16 @@ import { renderAuthPage } from "./auth/pages";
 import { placementOf, TenantDatabaseUnavailable } from "./db/router";
 import { createServer } from "./server";
 import { handleImportBatch } from "./imports/consumer";
+import { handleEventBatch, sweepUnpublishedEvents } from "./events/consumer";
+import { EVENTS_QUEUE } from "./events/publish";
 
 // Step 11: the Durable Object class must be exported from the Worker's main
 // module, so Cloudflare can find it by the class_name in wrangler.jsonc.
 export { UserState } from "./state";
 // Step 13: the same for the Workflow class (class_name in wrangler.jsonc's "workflows").
 export { SalesReportWorkflow } from "./reports";
+// Step 15: each company's webhook subscriptions (src/events/company-events.ts).
+export { CompanyEvents } from "./events/company-events";
 
 // Created once, when the Worker starts. We pass a factory (not a server
 // instance), so the handler builds a fresh McpServer for every request, for
@@ -72,7 +76,16 @@ export default {
   // token: who the work is for comes from each message's tenant envelope, and
   // the consumer re-checks that user's membership and role before writing.
   async queue(batch, env) {
+    // Step 15: the same handler also consumes the events queue. batch.queue
+    // says which queue a batch came from.
+    if (batch.queue === EVENTS_QUEUE) return handleEventBatch(batch, env);
     await handleImportBatch(batch, env);
+  },
+
+  // Step 15: the outbox sweep, every 5 minutes (wrangler.jsonc "triggers").
+  // It queues any event whose queue send failed after its order committed.
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(sweepUnpublishedEvents(env));
   },
 } satisfies ExportedHandler<Env>;
 

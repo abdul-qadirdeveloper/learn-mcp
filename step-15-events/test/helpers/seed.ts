@@ -8,7 +8,7 @@ import { withDb } from "../../src/db/client";
 // (with embeddings), under the same forced row-level security, and step 12 the
 // order imports and their rows (the demo company has none, so seeding copies none),
 // and step 13 the sales reports (none for the demo company either).
-export const BUSINESS_TABLES = ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "imports", "import_rows", "reports"] as const;
+export const BUSINESS_TABLES = ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "imports", "import_rows", "reports", "events", "threshold_events"] as const;
 export type BusinessTable = (typeof BUSINESS_TABLES)[number];
 
 const COLUMNS: Record<BusinessTable, string> = {
@@ -22,6 +22,9 @@ const COLUMNS: Record<BusinessTable, string> = {
   imports: "import_id, started_by, request_id, file_name, rows_total, status",
   import_rows: "import_id, row_number, status, order_number, reason",
   reports: "report_id, started_by, request_id, period_from, period_to, status, stage, result, published_at",
+  // Step 15: the outbox (the demo company has no events, so seeding copies none).
+  events: "event_id, name, data, occurred_at, user_id, request_id, published_at",
+  threshold_events: "month, threshold, event_id",
 };
 
 /** Copies the demo company's sales into `orgId` (parents first), like scripts/seed-company.mjs. */

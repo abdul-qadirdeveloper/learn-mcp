@@ -3,7 +3,9 @@ import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { userStateFor } from "../state";
 import { MAX_DRAFT_LINES, type Draft } from "../state/user-state";
-import type { TenantContext } from "../tenant";
+import { tenantEnvelope, type TenantContext } from "../tenant";
+import { recordOrderEvents, type PendingEvent } from "../events/outbox";
+import { publishEvents } from "../events/publish";
 import { checkOrderDate, describeOrder, findCustomer, findProducts, insertOrder, orderSchema } from "./create-order";
 import { InputProblem, toolError, withErrorHandling } from "./errors";
 
@@ -209,19 +211,27 @@ export function registerDraftOrderTools(server: McpServer, databaseUrl: string, 
 
         const { draft, token } = begun;
         let order;
+        let events: PendingEvent[] = [];
+        const envelope = tenantEnvelope(tenant);
         try {
           if (!draft.customer) throw new InputProblem("The draft has no customer yet. Ask the user who the order is for, set it with add_to_draft, then submit again.");
           const orderDate = checkOrderDate(draft.orderDate);
           // The same insert as create_order, with the draft's id so a second
           // submit of this draft finds the saved order instead of adding one.
-          order = await forTenant({ tenant, databaseUrl }, (db) =>
-            insertOrder(db, tenant.orgId, draft.customer!, draft.lines, orderDate, draft.draftId),
-          );
+          // Step 15: a NEW order writes its events in the same transaction. A
+          // draft that was already saved (already_submitted) writes none, so a
+          // second submit never sends order.created twice.
+          ({ order, events } = await forTenant({ tenant, databaseUrl }, async (db) => {
+            const saved = await insertOrder(db, tenant.orgId, draft.customer!, draft.lines, orderDate, draft.draftId);
+            return { order: saved, events: saved.already_submitted ? [] : await recordOrderEvents(db, envelope, saved) };
+          }));
         } catch (error) {
           // Not saved: unlock the draft and keep it, so the user can fix it.
           await stub.abortSubmit(token);
           throw error;
         }
+
+        await publishEvents(envelope, events);
 
         // Saved in Neon: only now clear the draft. If this step fails, the draft
         // stays, and the next submit returns this same order (draft_id).

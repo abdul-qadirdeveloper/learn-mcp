@@ -82,13 +82,24 @@
   // One UserState per user in a company, named org:<orgId>:user:<userId> from
   // the verified tenant context: a draft order and a write rate limit.
   "durable_objects": {
-    "bindings": [{ "name": "USER_STATE", "class_name": "UserState" }]
+    "bindings": [
+      { "name": "USER_STATE", "class_name": "UserState" },
+      // Step 15: one CompanyEvents per company (org:<orgId>:company): its
+      // webhook subscriptions and what was already delivered to each.
+      { "name": "COMPANY_EVENTS", "class_name": "CompanyEvents" }
+    ]
   },
   // A Durable Object class is created (or renamed, or deleted) by a migration,
   // applied once on deploy. new_sqlite_classes gives each object its own SQLite
   // storage, the recommended backend (and the only one on the Free plan).
   // Never edit an applied migration: add a new tag instead.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserState"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["UserState"] },
+    { "tag": "v2", "new_sqlite_classes": ["CompanyEvents"] }
+  ],
+  // Step 15: the outbox sweep runs every 5 minutes (the Worker's scheduled()
+  // handler), re-queuing any event whose queue send failed after its commit.
+  "triggers": { "crons": ["*/5 * * * *"] },
   // Step 13: a Cloudflare Workflow, defined in THIS Worker (src/reports/workflow.ts,
   // exported from src/index.ts), so the server that serves /mcp also starts
   // and checks on it. env.SALES_REPORTS.create({ id, params }) starts a run.
@@ -114,7 +125,10 @@
   "queues": {
     "producers": [
       // env.ORDER_IMPORTS.sendBatch(...) puts messages on the queue.
-      { "binding": "ORDER_IMPORTS", "queue": "learn-mcp-step-15-order-imports" }
+      { "binding": "ORDER_IMPORTS", "queue": "learn-mcp-step-15-order-imports" },
+      // Step 15: committed events, from the outbox to their webhook subscribers.
+      //   npx wrangler queues create learn-mcp-step-15-events
+      { "binding": "EVENTS", "queue": "learn-mcp-step-15-events" }
     ],
     "consumers": [
       {
@@ -150,6 +164,19 @@
         "max_retries": 5,
         "retry_delay": 60,
         "max_concurrency": 1
+      },
+      {
+        // Step 15: the events queue. One message is one event; the consumer
+        // sends it to each webhook subscriber (src/events/consumer.ts).
+        "queue": "learn-mcp-step-15-events",
+        "max_batch_size": 10,
+        "max_batch_timeout": 2,
+        // A receiver that is down gets a few more tries; after that the message
+        // is dropped, the event stays unpublished in the outbox, and the sweep
+        // queues it again (receivers failing 5 times in a row are suspended).
+        "max_retries": 5,
+        "retry_delay": 30,
+        "max_concurrency": 5
       }
     ]
   },

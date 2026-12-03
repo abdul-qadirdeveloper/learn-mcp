@@ -20,18 +20,25 @@ export const settingsSchema = z.object({
   currency: z.enum(CURRENCIES).describe("ISO 4217 code that amounts are reported in."),
   fiscal_year_start_month: z.number().int().min(1).max(12).describe("Month the fiscal year starts, 1 = January."),
   sales_threshold: z.number().min(0).max(100_000_000).describe("Orders at or above this total count as large sales."),
+  // Step 15 (migration 0016): sends sales.threshold_reached once a month's sales reach it.
+  monthly_sales_target: z
+    .number()
+    .positive()
+    .max(100_000_000)
+    .nullable()
+    .describe("Monthly sales target in US dollars, or null for none. Reaching it sends the sales.threshold_reached event."),
   is_default: z.boolean().describe("True if the company has never saved settings, so these are the defaults."),
   updated_at: z.string().nullable(),
 });
 export type CompanySettings = z.infer<typeof settingsSchema>;
-export type SettingsChange = Partial<Pick<CompanySettings, "currency" | "fiscal_year_start_month" | "sales_threshold">>;
+export type SettingsChange = Partial<Pick<CompanySettings, "currency" | "fiscal_year_start_month" | "sales_threshold" | "monthly_sales_target">>;
 
 // The same defaults as the column defaults in migration 0008.
-const DEFAULTS: CompanySettings = { currency: "USD", fiscal_year_start_month: 1, sales_threshold: 1000, is_default: true, updated_at: null };
+const DEFAULTS: CompanySettings = { currency: "USD", fiscal_year_start_month: 1, sales_threshold: 1000, monthly_sales_target: null, is_default: true, updated_at: null };
 const CACHE_TTL = 300; // seconds
 
-type Row = { currency: CompanySettings["currency"]; fiscal_year_start_month: number; sales_threshold: string; updated_at: Date };
-const COLUMNS = "currency, fiscal_year_start_month, sales_threshold, updated_at";
+type Row = { currency: CompanySettings["currency"]; fiscal_year_start_month: number; sales_threshold: string; monthly_sales_target: string | null; updated_at: Date };
+const COLUMNS = "currency, fiscal_year_start_month, sales_threshold, monthly_sales_target, updated_at";
 
 function fromRow(row: Row | undefined): CompanySettings {
   if (!row) return DEFAULTS;
@@ -39,6 +46,7 @@ function fromRow(row: Row | undefined): CompanySettings {
     currency: row.currency,
     fiscal_year_start_month: row.fiscal_year_start_month,
     sales_threshold: Number(row.sales_threshold), // numeric arrives as a string
+    monthly_sales_target: row.monthly_sales_target === null ? null : Number(row.monthly_sales_target),
     is_default: false,
     updated_at: row.updated_at.toISOString(),
   };
@@ -72,11 +80,14 @@ export async function updateSettings(kv: KVNamespace, databaseUrl: string, tenan
           set currency                = coalesce($2, currency),
               fiscal_year_start_month = coalesce($3, fiscal_year_start_month),
               sales_threshold         = coalesce($4, sales_threshold),
+              -- null is a real value here ("no target"), so $6 says whether to change it.
+              monthly_sales_target    = case when $6 then $7::numeric else monthly_sales_target end,
               updated_at              = now(),
               updated_by              = $5
         where org_id = $1
         returning ${COLUMNS}`,
-      [tenant.orgId, change.currency ?? null, change.fiscal_year_start_month ?? null, change.sales_threshold ?? null, tenant.userId],
+      [tenant.orgId, change.currency ?? null, change.fiscal_year_start_month ?? null, change.sales_threshold ?? null, tenant.userId,
+       change.monthly_sales_target !== undefined, change.monthly_sales_target ?? null],
     );
     return rows[0];
   });
