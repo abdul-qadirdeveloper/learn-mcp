@@ -27,6 +27,30 @@ export const reportParamsSchema = z
 export type ReportParams = z.infer<typeof reportParamsSchema>;
 
 /**
+ * Step 13, prompt 5: the approval event. approve_report sends it to a run
+ * with instance.sendEvent({ type: APPROVAL_EVENT, payload }), and the run's
+ * "wait-for-approval" step receives it.
+ *
+ *   approver  the tenant envelope of the admin who approved, from THEIR
+ *             verified token, never from input. The run checks it is the same
+ *             company and re-checks, right before publishing, that this user
+ *             is still an admin there.
+ */
+export const APPROVAL_EVENT = "report-approved";
+/**
+ * How long a built report waits for an admin before it expires. A week covers
+ * an admin who is away for a few days. While it waits the run costs nothing
+ * (see workflow.ts).
+ */
+export const APPROVAL_TIMEOUT = "7 days";
+
+export const approvalEventSchema = z.object({
+  v: z.literal(REPORT_PARAMS_VERSION),
+  approver: z.custom<TenantEnvelope>(isTenantEnvelope, "a valid tenant envelope"),
+});
+export type ApprovalEvent = z.infer<typeof approvalEventSchema>;
+
+/**
  * The same date a year later (YYYY-MM-DD): a period of "at most a year" ends
  * BEFORE it, so 2025-01-01 to 2025-12-31 is fine and to 2026-01-01 is not.
  * Migration 0014 makes the same check in the database.

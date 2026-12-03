@@ -4,8 +4,8 @@ import { databaseUrlFor, placementOf } from "../db/router";
 import { forTenant } from "../db/tenant";
 import { resolveTenant } from "../tenant";
 import { mergePages, type PageTotals } from "./aggregate";
-import { reportParamsSchema, type ReportParams } from "./params";
-import { loadReport, MAX_PAGES, readOrdersPage, recordProgress, saveResult, stopReport, type PageCursor } from "./store";
+import { APPROVAL_EVENT, APPROVAL_TIMEOUT, approvalEventSchema, reportParamsSchema, type ApprovalEvent, type ReportParams } from "./params";
+import { loadReport, MAX_PAGES, publishReport, readOrdersPage, recordProgress, saveResult, stopReport, type PageCursor } from "./store";
 
 /**
  * Step 13: generate_sales_report, a Cloudflare Workflow.
@@ -48,6 +48,13 @@ import { loadReport, MAX_PAGES, readOrdersPage, recordProgress, saveResult, stop
  *   4. save-report         "update ... where status = 'running'": the first run
  *                          moves the report to awaiting_approval, a repeat
  *                          matches no row.
+ *   5. wait-for-approval   step.waitForEvent: not a step.do, nothing to repeat.
+ *                          Cloudflare saves the event it received.
+ *      expire-report       (on timeout) stopReport only changes a report that
+ *                          hasn't ended.
+ *   6. publish-report      re-checks the approver and the starter, then
+ *                          "update ... where status = 'awaiting_approval'":
+ *                          a repeat matches no row.
  *   record-failure         stopReport only changes a report that hasn't ended.
  */
 
@@ -64,7 +71,7 @@ const DB_STEP: WorkflowStepConfig = {
 };
 
 /** What a run ends with (the instance's output, shown by `wrangler workflows instances describe`). */
-export type RunOutcome = { status: "awaiting_approval" | "refused" | "failed"; reportId: string | null };
+export type RunOutcome = { status: "published" | "refused" | "expired"; reportId: string };
 
 export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
   async run(event: Readonly<WorkflowEvent<unknown>>, step: WorkflowStep): Promise<RunOutcome> {
@@ -112,9 +119,33 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
       // 4. Save it, after checking once more that the starter may still have it.
       const saved = await step.do("save-report", DB_STEP, () => this.save(p, report));
       if (!saved) return { status: "refused", reportId: p.reportId };
-
       console.log(JSON.stringify({ event: "report_ready", ...idsOf(p), pages: pages.length, orders: report.totals.orders }));
-      return { status: "awaiting_approval", reportId: p.reportId };
+
+      // 5. Wait for an admin to approve it (approve_report sends the event).
+      //    WHILE IT WAITS the run is not running at all: Cloudflare has saved
+      //    every step so far, the instance's status is "waiting", it uses no
+      //    CPU, costs nothing and doesn't count toward the concurrency limit.
+      //    When the event arrives, Cloudflare wakes it, replays run() from the
+      //    top (every finished step returns its saved result at once) and
+      //    carries on from here with the event's payload. An event sent before
+      //    the run got here is kept and delivered when it does.
+      //    If nobody approves within APPROVAL_TIMEOUT, waitForEvent throws.
+      let approval: unknown;
+      try {
+        approval = (await step.waitForEvent<ApprovalEvent>("wait-for-approval", { type: APPROVAL_EVENT, timeout: APPROVAL_TIMEOUT })).payload;
+      } catch {
+        await step.do("expire-report", DB_STEP, () =>
+          this.inCompanyDatabase(p, (db) =>
+            stopReport(db, p.tenant.orgId, p.reportId, "expired", `Expired: no company admin approved this report within ${APPROVAL_TIMEOUT}. Start a new one if it's still needed.`),
+          ),
+        );
+        console.log(JSON.stringify({ event: "report_expired", ...idsOf(p) }));
+        return { status: "expired", reportId: p.reportId };
+      }
+
+      // 6. Publish it, re-checking authority in the same step, right before the write.
+      const published = await step.do("publish-report", DB_STEP, () => this.publish(p, approval));
+      return { status: published ? "published" : "refused", reportId: p.reportId };
     } catch (error) {
       // A step failed after all its retries (or can never succeed). Record it,
       // so the report never sits at "running" for ever, then let the run end
@@ -166,6 +197,53 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
         return false;
       }
       await saveResult(db, orgId, p.reportId, report);
+      return true;
+    });
+  }
+
+  /**
+   * Authority at run time, right before the one consequential write. The
+   * approval may have been given minutes or days after the report was
+   * started, and the publish may run later still (a retry), so check NOW, in
+   * the auth database, that:
+   *   * the approver is from this company and is STILL an admin there, and
+   *   * the user who started the report is STILL a member.
+   * If either has lost the right, the report ends refused with a reason that
+   * says who and why, and nothing is published. Never trust the role the
+   * approver had when they clicked approve.
+   *
+   * Safe to repeat: publishReport and stopReport only change a report that is
+   * still awaiting approval, so a second run of this step changes nothing,
+   * even if a role changed in between.
+   */
+  private async publish(p: ReportParams, payload: unknown): Promise<boolean> {
+    const { orgId, userId, requestId } = p.tenant;
+    const event = approvalEventSchema.safeParse(payload);
+    const approver = event.success && event.data.approver.orgId === orgId ? event.data.approver : null;
+
+    // Both checks against the auth database, at the same moment.
+    const [approverNow, starterNow] = await Promise.all([
+      approver ? resolveTenant(this.env.DB, { orgId, userId: approver.userId }, approver.requestId, (id) => placementOf(this.env, id)) : null,
+      resolveTenant(this.env.DB, { orgId, userId }, requestId, (id) => placementOf(this.env, id)),
+    ]);
+    const refusal = !approver
+      ? "Refused: the approval didn't come from an admin of this company, so the report wasn't published."
+      : !approverNow
+        ? "Refused: the admin who approved this report is no longer a member of the company, so it wasn't published. Another admin can start and approve a new report."
+        : approverNow.role !== "admin"
+          ? "Refused: the person who approved this report is no longer an admin of the company, so it wasn't published. An admin can start and approve a new report."
+          : !starterNow
+            ? "Refused: the user who started this report is no longer a member of the company, so it wasn't published."
+            : null;
+
+    return this.inCompanyDatabase(p, async (db) => {
+      if (refusal) {
+        await stopReport(db, orgId, p.reportId, "refused", refusal);
+        console.warn(JSON.stringify({ event: "report_publish_refused", ...idsOf(p), approver_id: approver?.userId ?? null, approver_member: Boolean(approverNow), approver_admin: approverNow?.role === "admin", starter_member: Boolean(starterNow) }));
+        return false;
+      }
+      const changed = await publishReport(db, orgId, p.reportId, approver!.userId);
+      console.log(JSON.stringify({ event: "report_published", ...idsOf(p), approver_id: approver!.userId, approval_request_id: approver!.requestId, changed }));
       return true;
     });
   }

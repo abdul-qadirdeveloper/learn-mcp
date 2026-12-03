@@ -138,6 +138,20 @@ export async function saveResult(db: Client, orgId: string, reportId: string, re
 }
 
 /**
+ * Publishes an approved report. Only a report still waiting for approval
+ * changes, so publishing twice publishes once, and a report that expired or
+ * was refused meanwhile is never published. Returns whether it changed.
+ */
+export async function publishReport(db: Client, orgId: string, reportId: string, approvedBy: string): Promise<boolean> {
+  const { rowCount } = await db.query(
+    `update reports set status = 'published', stage = 'done', approved_by = $3, approved_at = now(), published_at = now(), finished_at = now()
+     where org_id = $1 and report_id = $2 and status = 'awaiting_approval'`,
+    [orgId, reportId, approvedBy],
+  );
+  return rowCount === 1;
+}
+
+/**
  * Ends a report early, with a reason the user can act on. Only a report that
  * hasn't ended yet (running or awaiting approval) changes, so an ended report
  * is never overwritten by a late or repeated step.

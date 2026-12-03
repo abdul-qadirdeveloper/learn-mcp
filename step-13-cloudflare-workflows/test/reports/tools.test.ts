@@ -134,6 +134,31 @@ describe.skipIf(!url)("start_sales_report and get_report_status", () => {
     expect((await status(outsider)).reports).toEqual([]);
   });
 
+  it("approve_report: a member is refused, another company's admin can't find it", async () => {
+    const asMember = await callTool(member.token, "approve_report", { report_id: adminReport });
+    expect(asMember.result?.isError).toBe(true);
+    expect(asMember.result?.content?.[0]?.text).toContain("Forbidden");
+    const asOutsider = await callTool(outsider.token, "approve_report", { report_id: adminReport });
+    expect(asOutsider.result?.isError).toBe(true);
+    expect(asOutsider.result?.content?.[0]?.text).toContain("No report");
+    expect((await status(admin, { report_id: adminReport })).reports[0]!.status).toBe("awaiting_approval");
+  });
+
+  it("approve_report: an admin's approval reaches the waiting run, which publishes the report; approving again does nothing more", async () => {
+    const res = await callTool(admin.token, "approve_report", { report_id: adminReport });
+    expect(res.result?.structuredContent).toEqual({ report_id: adminReport, outcome: "approval_sent" });
+
+    let report: Report | undefined;
+    for (let i = 0; i < 60 && report?.status !== "published"; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      [report] = (await status(admin, { report_id: adminReport })).reports;
+    }
+    expect(report?.status).toBe("published");
+
+    const again = await callTool(admin.token, "approve_report", { report_id: adminReport });
+    expect(again.result?.structuredContent).toEqual({ report_id: adminReport, outcome: "already_published" });
+  });
+
   it("refuses a year that hasn't started, and checks its input", async () => {
     const future = await callTool(admin.token, "start_sales_report", { year: 2100 });
     expect(future.result?.isError).toBe(true);

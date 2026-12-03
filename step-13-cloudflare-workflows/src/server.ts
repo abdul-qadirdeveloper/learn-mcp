@@ -25,6 +25,7 @@ import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerGetImportStatus } from "./tools/get-import-status";
 import { registerStartSalesReport } from "./tools/start-sales-report";
 import { registerGetReportStatus } from "./tools/get-report-status";
+import { registerApproveReport } from "./tools/approve-report";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -102,6 +103,8 @@ export function createServer(tenant: TenantContext): McpServer {
   registerStartSalesReport(server, env.SALES_REPORTS, databaseUrl, tenant);
   // ...and how one is going, with a short summary once it is built.
   registerGetReportStatus(server, env.SALES_REPORTS, databaseUrl, tenant);
+  // ...and (admins) approving a built report, which sends the event its run waits for.
+  registerApproveReport(server, env.SALES_REPORTS, databaseUrl, tenant);
 
   return server;
 }
