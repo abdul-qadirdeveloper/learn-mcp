@@ -50,8 +50,9 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      // The id printed by: npx wrangler hyperdrive create learn-mcp-step-14 --connection-string=... --caching-disabled
-      "id": "bfbb8b6635924eec85d06e59543a685b"
+      // Shared by every step since 2026-12-03 (the free plan allows 10 Hyperdrive configs):
+      // learn-mcp-shared, on the Production branch of learn-mcp.
+      "id": "a305cd6af614414c88cc84fe37f3dcd0"
     },
     {
       // Step 7: the enterprise company's OWN database (Neon project
@@ -61,8 +62,9 @@
       // reads it, for companies the tenants catalog sends here.
       // Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE in .env.
       "binding": "HYPERDRIVE_ENTERPRISE",
-      // The id printed by: npx wrangler hyperdrive create learn-mcp-step-14-enterprise --connection-string=... --caching-disabled
-      "id": "8fe2013b04fb41d0a96a313dcee7ed38"
+      // Shared by every step since 2026-12-03 (the free plan allows 10 Hyperdrive configs):
+      // learn-mcp-shared-enterprise, on the Production branch of learn-mcp-enterprise.
+      "id": "a8a65c683aa5463ab79471ab198603cc"
     }
   ],
   // Step 7: Workers KV caches small, read-mostly per-company data (company
@@ -157,9 +159,9 @@
     {
       "binding": "DB",
       "database_name": "learn-mcp-step-14-auth",
-      // The id printed by: npx wrangler d1 create learn-mcp-step-14-auth
-      // Its own database, not step 13's: Better Auth encrypts its signing key in D1
-      // with BETTER_AUTH_SECRET, and each step's Worker has its own secret.
+      // Step 14's sign-in database, shared by steps 04 to 14 since 2026-12-03 (the free
+      // plan allows 10 D1 databases). Better Auth encrypts its signing key in D1 with
+      // BETTER_AUTH_SECRET, so every step that shares it deploys with step 14's secret.
       "database_id": "6296efed-415c-44af-bf9a-5b9658c38283",
       // Numbered .sql files, applied in order by: npx wrangler d1 migrations apply
       "migrations_dir": "migrations"

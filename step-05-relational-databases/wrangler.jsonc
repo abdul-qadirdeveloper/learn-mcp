@@ -28,11 +28,11 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "learn-mcp-auth-step-05",
-      // The id printed by: npx wrangler d1 create learn-mcp-auth-step-05
-      // Its own database, not step 4's: Better Auth encrypts its signing key in D1
-      // with BETTER_AUTH_SECRET, and each step's Worker has its own secret.
-      "database_id": "687f6b0e-78c6-479a-98e5-e9a061e5943c",
+      "database_name": "learn-mcp-step-14-auth",
+      // Step 14's sign-in database, shared by steps 04 to 14 since 2026-12-03 (the free
+      // plan allows 10 D1 databases). Better Auth encrypts its signing key in D1 with
+      // BETTER_AUTH_SECRET, so every step that shares it deploys with step 14's secret.
+      "database_id": "6296efed-415c-44af-bf9a-5b9658c38283",
       // Numbered .sql files, applied in order by: npx wrangler d1 migrations apply
       "migrations_dir": "migrations"
     }

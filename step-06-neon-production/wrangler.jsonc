@@ -38,8 +38,9 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      // The id printed by: npx wrangler hyperdrive create learn-mcp-step-06 --connection-string=... --caching-disabled
-      "id": "9258f72e757d4690a0f35a594c1216e2"
+      // Shared by every step since 2026-12-03 (the free plan allows 10 Hyperdrive configs):
+      // learn-mcp-shared, on the Production branch of learn-mcp.
+      "id": "a305cd6af614414c88cc84fe37f3dcd0"
     }
   ],
   // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).
@@ -47,11 +48,11 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "learn-mcp-auth-step-06",
-      // The id printed by: npx wrangler d1 create learn-mcp-auth-step-06
-      // Its own database, not step 5's: Better Auth encrypts its signing key in D1
-      // with BETTER_AUTH_SECRET, and each step's Worker has its own secret.
-      "database_id": "8ad88630-5db8-434b-8485-bdeef49fd044",
+      "database_name": "learn-mcp-step-14-auth",
+      // Step 14's sign-in database, shared by steps 04 to 14 since 2026-12-03 (the free
+      // plan allows 10 D1 databases). Better Auth encrypts its signing key in D1 with
+      // BETTER_AUTH_SECRET, so every step that shares it deploys with step 14's secret.
+      "database_id": "6296efed-415c-44af-bf9a-5b9658c38283",
       // Numbered .sql files, applied in order by: npx wrangler d1 migrations apply
       "migrations_dir": "migrations"
     }
