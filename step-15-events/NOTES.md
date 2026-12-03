@@ -1,4 +1,4 @@
-Live MCP server: https://learn-mcp-step-15.aqma.workers.dev/mcp (not deployed yet)
+Live MCP server: https://learn-mcp-step-15.aqma.workers.dev/mcp
 
 # Step 15 notes: Events
 
