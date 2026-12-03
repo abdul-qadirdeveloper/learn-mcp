@@ -77,11 +77,36 @@ Do each part in Claude and then in ChatGPT. Record what you see in each client, 
 
 ## Results
 
-_Not tested in the clients yet. Fill this in after the test plan._
+Tested on 2026-12-03 against https://learn-mcp-step-14.aqma.workers.dev/mcp.
+Claude as Abdul Qadir Memon's company (admin); ChatGPT as Investra AI's company (admin).
+
+**Tasks support:** Claude: yes, generate_sales_report returned a task and the TaskStatus widget followed it to the finished report. ChatGPT: no, it got a plain report_id and followed it with get_report_status.
+
+| Test | Claude | ChatGPT |
+| --- | --- | --- |
+| 1. Start | Pass: "Generate a sales report for the last 12 months" started report `2cf8e874…` (Dec 2025 to Nov 2026) at 13:14 UTC | Pass: start_sales_report returned a report_id at once |
+| 2. Watch | Pass: widget showed page 1 of 1, 364 orders, then "Built" | Pass: get_report_status showed reading_orders, then awaiting_approval |
+| 3. Retrieve | Pass: $113,605.25 revenue, 364 orders, 5,080 units; best month May 2026 ($10,006.50); top product Wireless Headphones ($26,550); top customer Metro Campus Store ($14,682) | Pass: same totals for Investra AI's company |
+| 4. Confirm size (18 months) | Pass: asked "18 months … Build it?"; No cancelled it with a reason | Not available in this client (refused: needs MCP tasks) |
+| 5. Cancel | Pass: cancelled mid-run; status became cancelled | Not available in this client |
+| 6. Isolation | Pass: ChatGPT account asked for `2cf8e874…` and got "no such report"; my report was unchanged | Pass: same |
+
+**Extra check:** after I added 4 orders, a new report (`6d1c64c7…`, 14:48 UTC) showed 368 orders and $115,122.25, best month October 2026 ($11,483.50). I approved it, and it is now published.
+
+**Problems I hit:** step 06 sign-in redirected to localhost after the redeploy (fixed by removing a wrong secret); step 09 sign-in failed once, then worked on retry.
+
+**Screenshots:** claude*.png (TaskStatus widget with the finished report), chatgpt*.png (get_report_status summary for Investra AI).
 
 ## Reflection
 
-<!-- In your own words, three lines. -->
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+### What I learned
+
+I learned how to use the MCP Tasks extension to handle slow jobs—like generating big sales reports—without freezing the chat or relying on custom status tools. By connecting standard MCP task handles directly to a Cloudflare Workflow, the client can easily track progress, pause to ask the user for confirmation (input_required), cancel a running job, and fetch the final result when it's done.
+
+### What was hard, and how I got past it
+
+The trickiest part was managing security and user permissions while a task is paused waiting for input, alongside keeping the older fallback tools working for clients that don't support Tasks yet. I got past this by enforcing strict company ownership checks on every tasks/get and cancellation call, and re-verifying that the user is still an active company member before letting a paused workflow resume.
+
+### What I will learn next on my own
+
+Next, I want to explore how MCP servers handle real-time push notifications and Step 15: Events, so the server can proactively update clients instead of waiting for them to poll for status changes.
