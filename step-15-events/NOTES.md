@@ -63,6 +63,28 @@ In clients without Events (Claude today), the same flow starts from `list_recent
 - **Client support** ([matrix](https://modelcontextprotocol.io/extensions/client-matrix), checked 2026-12-03): Claude (web, Desktop, Code) has an empty Events cell. ChatGPT lists **Webhook** only. The matrix shows no date, and says most implementations follow the draft spec.
 - The SDK (`@modelcontextprotocol/server` 2.4.0) has no Events runtime and doesn't check the `Mcp-Name` header for `events/*`, so `src/events/protocol.ts` registers the methods by hand, as step 14 did for Tasks.
 
+## How to trigger each event and confirm it arrived
+
+Connect `https://learn-mcp-step-15.aqma.workers.dev/mcp` in Claude and in ChatGPT as before (same sign-in as steps 04 to 14, since they share the sign-in database). Use a company that has sales data.
+
+**1. `order.created` (Claude, through the fallback)**
+- Ask: *"Create an order for Harbor Street Mart: 1 Barcode Scanner."*
+- Then ask: *"Anything new? List recent events."* `list_recent_events` should show `order.created` with the new order number, the customer name and the total, and offer to show today's orders.
+- Say yes: the OrdersTable widget shows the order. Screenshot this as `claude.png`.
+
+**2. `sales.threshold_reached`**
+- As an admin, ask: *"Set our monthly sales target to 1 dollar."* (`update_company_settings`, `monthly_sales_target: 1`)
+- Create one more order, then ask for recent events. You should see `sales.threshold_reached` for this month **once**. A second order this month adds only another `order.created`.
+- Accept the suggested chart (SalesChart) and, if you like, the report for the year (a task in clients that support Tasks).
+- Put the target back: *"Remove the monthly sales target."* (0 removes it)
+
+**3. ChatGPT (webhook support only, per the matrix)**
+- Repeat step 1 in ChatGPT. Until ChatGPT subscribes to this server's events by webhook, `list_recent_events` is how you confirm the event, as in Claude. If ChatGPT offers to subscribe, it must pass the verification challenge first, and `npx wrangler tail learn-mcp-step-15` then logs `event_subscription_created` and, per order, `event_delivered`.
+
+**4. See it in the logs** (run `npx wrangler tail learn-mcp-step-15` in the step folder while you test):
+- After an order: `event_delivered` per webhook subscriber. With none, there is no log line, and the event is simply marked published.
+- Every 5 minutes: `events_swept` appears only when an event had to be re-queued.
+
 ## Results
 
 _To fill in after testing in Claude and ChatGPT._
