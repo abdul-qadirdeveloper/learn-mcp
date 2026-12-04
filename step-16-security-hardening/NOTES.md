@@ -88,6 +88,14 @@ Screenshots: `claude.png` and `chatgpt.png` in this folder.
 
 (Write these three lines in your own words.)
 
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+### What I learned:
+
+I learned that we can never blindly trust the AI model, the client, or incoming data to enforce security rules—our MCP server has to act as the final gatekeeper. Specifically, I learned how to verify that every token is meant strictly for our server (checking its audience and never forwarding user tokens to other services), treat outside text from databases or imports as untrusted data to block prompt injections, and require explicit user confirmation via elicitation before running any destructive action.
+
+### What was hard, and how I got past it:
+
+Keeping destructive confirmations secure on a stateless server without letting someone replay or tamper with them was tricky at first. I got past it by sealing the requestState with an HMAC secret key and binding it specifically to the user, company, tool, arguments, and a short expiration window—plus adding a clean two-call fallback for clients that don't support elicitation yet.
+
+### What I will learn next on my own:
+
+Next, I want to explore how to build automated evaluation suites and observability pipelines for MCP servers (leading into Step 17: Testing, Evals and Observability) so I can continuously catch subtle prompt injections and authorization edge cases in production.
