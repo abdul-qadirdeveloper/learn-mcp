@@ -37,10 +37,40 @@ It was deployed on 4 December 2026 with `npm run deploy -- --secrets-file .dev.v
 
 ## Test results
 
-- After prompt 6, the full suite passed 322 of 323 tests. The one failure was a 15-second timeout against dev Neon in `test/reports/workflow.test.ts`, which passed 9 of 9 when run on its own.
-- After prompt 7, before the deploy, the suite passed 321 tests, with 5 skipped. Two had timed out against dev Neon (one in `get-import-status`, which failed in its setup, and one in `reports/workflow`), and both files passed 14 of 14 when rerun on their own.
-- Smoke test after the deploy: `/mcp` with no token returns 401, and its `WWW-Authenticate` header asks for `stockroom:read stockroom:write`. A fake token returns 401 too. The protected-resource metadata lists all three scopes, and the consent page loads.
-- Some tests against dev Neon occasionally time out when the whole suite runs. Rerun the file on its own before treating one as a real failure.
+Final run on 4 December 2026, on the code as deployed after prompt 7 (`npm test`, against the dev Neon branch):
+
+- **Full suite:** 320 tests passed and 5 were skipped, across 39 files. 3 files reported failures, and all three were timeouts against dev Neon:
+  - `get-import-status`, where the setup hook timed out after 10 s;
+  - `reports/tools`;
+  - `reports/workflow`.
+- **Those three files run alone:** 24 of 24 passed.
+- **Security tests alone** (`npx vitest run test/security`): 47 of 47 passed in 5 files: `tokens`, `confirmations`, `untrusted`, `secrets-and-audit` and `consent-page`.
+- Some tests against dev Neon time out now and then when the whole suite runs at once. Rerun the file on its own before treating one as a real failure.
+
+### Which test proves each risk
+
+| Risk | Fix or decision | Test |
+| --- | --- | --- |
+| R1 Prompt injection through data | Fixed: outsider text is marked untrusted and quoted | `test/security/untrusted.test.ts` |
+| R2 Destructive tools without confirmation | Fixed: confirmation through elicitation, or the two-call fallback | `test/security/confirmations.test.ts` |
+| R3 Older steps share sign-ins and data | Accepted (decision 1); a token for another step is refused here | `test/security/tokens.test.ts` (wrong audience) |
+| R4 Invite trusts the email | Partly fixed: same answer whether or not an account exists; email verification left for later (decision 2) | `test/tenancy/company.test.ts` |
+| R5 No scopes per tool | Fixed: read, write and admin scopes, 401 and 403 | `test/security/tokens.test.ts` |
+| R6 Stale authority in background work | Fixed: re-checked before each write; named service identities | Mid-run removal and demotion tests in `imports`, `reports`, `tasks`, `events` and `test/security/confirmations.test.ts` |
+| R7 Any member can subscribe to webhooks | Fixed: admins only (decision 3) | `test/security/tokens.test.ts`, `test/events/isolation.test.ts` |
+| R8 Abuse of read tools and paid services | Fixed: 120 requests per minute per user; sign-in limited per IP | `test/security/secrets-and-audit.test.ts` (rate limits), `test/state/rate-limit.test.ts` |
+| R9 No audit log | Fixed: one audit line per tool call and per refused request | `test/security/secrets-and-audit.test.ts` (audit log) |
+| R10 Secrets shared and not rotated | Fixed: no secret in results or logs; rotation documented. Shared auth secret accepted | `test/security/secrets-and-audit.test.ts` (secrets) |
+| R11 Server-side request forgery through webhooks (DNS rebinding) | Accepted (platform limit); addresses checked at subscribe and at send | `test/events/webhook.test.ts` |
+| R12 Consent phishing | Fixed: warning for apps that registered themselves, values shown as text only | `test/security/consent-page.test.ts` (4 tests, new in prompt 7) |
+| R13 Oversized input | Fixed: bounds on inputs and `events/*` parameters | `test/security/untrusted.test.ts` (input limits) |
+
+### Smoke test after the deploy
+
+- `POST /mcp` with no token returns **401**. Its `WWW-Authenticate` header points at the protected-resource metadata and asks for `offline_access stockroom:read stockroom:write`.
+- `POST /mcp` with a fake bearer token returns **401**.
+- `/.well-known/oauth-protected-resource/mcp` lists the scopes `stockroom:read`, `stockroom:write` and `stockroom:admin`.
+- `/consent` loads (200).
 
 ## Manual check in Claude and ChatGPT
 

@@ -36,19 +36,26 @@ export const fetchClientMetadataResource: ClientMetadataResourceFetch = async (i
     console.log(JSON.stringify({ event: "cimd_fetch", url: url.href, status: response.status, contentType: response.headers.get("content-type") }));
     return response;
   } catch (error) {
-    console.error(JSON.stringify({ event: "cimd_fetch_failed", url: url.href, code: errorCode(error) }));
+    // Our own refusals (CimdRefused) carry fixed wording with no secrets, so log
+    // it: "Error" alone can't tell a redirect from an oversized document. Any
+    // other error (the network) is logged by its code only (SECURITY.md R10).
+    const reason = error instanceof CimdRefused ? error.message : undefined;
+    console.error(JSON.stringify({ event: "cimd_fetch_failed", url: url.href, code: errorCode(error), reason }));
     throw error;
   }
 };
 
+/** A check of ours refused the document. Its message is ours, never the remote server's text. */
+class CimdRefused extends Error {}
+
 async function fetchChecked(url: URL, init: RequestInit | undefined): Promise<Response> {
-  if (url.protocol !== "https:") throw new Error("Client metadata must be fetched over HTTPS.");
-  if (url.username || url.password) throw new Error("Client metadata URLs must not contain credentials.");
-  if (url.port && url.port !== "443") throw new Error("Client metadata must be served on the standard HTTPS port.");
+  if (url.protocol !== "https:") throw new CimdRefused("Client metadata must be fetched over HTTPS.");
+  if (url.username || url.password) throw new CimdRefused("Client metadata URLs must not contain credentials.");
+  if (url.port && url.port !== "443") throw new CimdRefused("Client metadata must be served on the standard HTTPS port.");
   // "localhost." (with a trailing dot) is the same name as "localhost", so drop the dot before checking.
   const hostname = url.hostname.replace(/\.+$/, "");
   if (BLOCKED_HOST.test(hostname) || IP_LITERAL.test(hostname)) {
-    throw new Error("Client metadata must be served from a public hostname, not an IP address or local name.");
+    throw new CimdRefused("Client metadata must be served from a public hostname, not an IP address or local name.");
   }
 
   // Stop at our own time limit, or earlier if Better Auth gives up first.
@@ -59,8 +66,23 @@ async function fetchChecked(url: URL, init: RequestInit | undefined): Promise<Re
     redirect: "manual", // (3) never follow a redirect to somewhere else
     signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
   });
-  if (response.status >= 300 && response.status < 400) {
-    throw new Error(`Client metadata URLs must not redirect (HTTP ${response.status} to ${response.headers.get("location") ?? "?"}).`);
+  // 304 Not Modified is not a redirect: Better Auth caches the document and
+  // asks again with If-None-Match, and a host with an ETag (chatgpt.com) answers
+  // 304 when nothing changed. Better Auth handles that answer itself. Treating
+  // 304 as a redirect broke ChatGPT's sign-in from the second fetch on.
+  if (response.status >= 300 && response.status < 400 && response.status !== 304) {
+    // Only the target's origin and path: a query string could carry anything.
+    const location = response.headers.get("location");
+    let target = "?";
+    try {
+      if (location) {
+        const to = new URL(location, url);
+        target = to.origin + to.pathname;
+      }
+    } catch {
+      target = "(not a URL)";
+    }
+    throw new CimdRefused(`Client metadata URLs must not redirect (HTTP ${response.status} to ${target}).`);
   }
 
   const body = await readAtMost(response, MAX_BYTES);
@@ -79,7 +101,7 @@ async function readAtMost(response: Response, limit: number): Promise<Uint8Array
       total += value.byteLength;
       if (total > limit) {
         await reader.cancel();
-        throw new Error("Client metadata document is too large.");
+        throw new CimdRefused("Client metadata document is too large.");
       }
       chunks.push(value);
     }

@@ -161,13 +161,13 @@ function expectScopeChallenge(res: Response, scope: string): void {
 }
 
 describe("scopes per tool: what this connection may do (SECURITY.md R5)", () => {
-  it("advertises our scopes, and the 401 asks for read and write (not admin) plus a refresh token", async () => {
+  it("advertises our scopes, and the 401 asks for all three plus a refresh token (ChatGPT can't step up to admin later)", async () => {
     const metadata = (await (await exports.default.fetch(`${ORIGIN}/.well-known/oauth-protected-resource/mcp`)).json()) as { scopes_supported?: string[] };
     expect(metadata.scopes_supported).toEqual(expect.arrayContaining(["stockroom:read", "stockroom:write", "stockroom:admin"]));
     const res = await callNamed("", "get_current_user");
     expect(res.status).toBe(401);
     const challenge = res.headers.get("www-authenticate") ?? "";
-    expect(challenge).toContain('scope="offline_access stockroom:read stockroom:write"');
+    expect(challenge).toContain('scope="offline_access stockroom:read stockroom:write stockroom:admin"');
   });
 
   it("a token without stockroom:read is refused for every call, with a 403 naming the scope", async () => {

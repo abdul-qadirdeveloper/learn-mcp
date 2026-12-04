@@ -25,12 +25,19 @@ export const STOCKROOM_SCOPES: StockroomScope[] = [SCOPE.read, SCOPE.write, SCOP
 
 /**
  * What a client asks for when it first connects (the `scope` in our 401
- * challenge): reading and everyday writes, plus a refresh token. Not admin:
- * an admin tool answers 403 insufficient_scope naming stockroom:admin, and the
- * client asks the user for it then (step-up, MCP 2026-07-28 authorization).
- * The least an app needs, asked for when it's needed.
+ * challenge): all three scopes, plus a refresh token.
+ *
+ * We first asked for read and write only, so that an admin tool would answer
+ * 403 insufficient_scope and the client would ask the user for
+ * stockroom:admin then (step-up, MCP 2026-07-28 authorization). ChatGPT
+ * doesn't do that yet (tested 4 December 2026): it calls the connection
+ * expired and its reconnect fails, so admins could never use admin tools.
+ * So admin is asked for up front. The role still decides: a member's token
+ * with stockroom:admin is refused by adminOnly() (SECURITY.md R5). A client
+ * may still ask for less (read only, say), and then the per-tool checks and
+ * the 403 step-up challenge apply exactly as before.
  */
-export const CONNECT_SCOPES = ["offline_access", SCOPE.read, SCOPE.write];
+export const CONNECT_SCOPES = ["offline_access", SCOPE.read, SCOPE.write, SCOPE.admin];
 
 /**
  * For a tool's config: `scopeChallenge: needs(SCOPE.write)`. MCP SDK v2's
