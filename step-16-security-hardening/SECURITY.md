@@ -111,8 +111,8 @@ See R6. The rule: a handler acting for a user re-checks that user's current memb
 - **Session hijacking of protocol sessions:** the 2026-07-28 spec has no protocol sessions, and this server is stateless.
 - **A compromised Cloudflare, Neon or client platform:** outside what our code can control.
 
-## 8. Decisions needed from the owner
+## 8. Decisions (owner, 4 December 2026)
 
-1. **R3 (shared older steps):** accept and document it as a bootcamp limit (recommended), or plan to retire older Workers after they are graded.
-2. **R4 (email verification):** this server sends no email. The simplest fix is to refuse `invite_member` for accounts whose email isn't verified and give admins a way to verify (for example, the person proves the email by signing in with a one-time code), which needs an email sender. Without one, the fallback is to document the risk and make `invite_member` answer the same way whether or not an account exists.
-3. **R7 (webhook subscriptions):** admins only (recommended), or any member with a dedicated scope.
+1. **R3 (shared older steps): accepted as a bootcamp limit.** Steps 04 to 15 stay live for grading on the same sign-ins, signing keys and Neon Production data, so step 16's new checks protect only requests made to step 16. For a real client there would be one production Worker, and older versions would be retired once replaced.
+2. **R4 (email verification): `invite_member` gives the same answer whether or not an account exists, and the impostor risk is documented.** This server sends no email, so it can't verify that an account's email belongs to the person. Until it can, someone could sign up first with another person's email; an admin must confirm with the person, outside the chat, that they created the account before adding them. Real verification (a one-time code by email) needs an email sender and is left for later.
+3. **R7 (webhook subscriptions): only admins may subscribe.** A member's `events/subscribe` is refused with a clear 403-style error (prompt 3). Polling (`events/poll`, `list_recent_events`) stays open to every member, because it only shows the member what they could already read.
