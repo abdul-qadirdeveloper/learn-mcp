@@ -4,7 +4,7 @@ Live MCP server: https://learn-mcp-step-17.aqma.workers.dev/mcp
 
 ## Branch and commits
 
-Branch `claude/project-thread-vk8srl`, from main at 7001a62: prompt 1 (copy) b301ac9, prompt 3 (tests) 74fb2cb, prompt 4 (evals) 1343d63, prompt 5 (observability) d25c907, prompt 6 (architecture) e0057d7, prompt 7 (CI and deploy) not committed yet. Prompt 2 was a plan only.
+Branch `claude/project-thread-vk8srl`, from main at 7001a62: prompt 1 (copy) b301ac9, prompt 3 (tests) 74fb2cb, prompt 4 (evals) 1343d63, prompt 5 (observability) d25c907, prompt 6 (architecture) e0057d7, prompt 7 (CI and deploy) 05ee320. Prompt 2 was a plan only.
 
 ## Infrastructure
 
