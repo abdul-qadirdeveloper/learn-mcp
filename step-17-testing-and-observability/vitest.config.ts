@@ -67,6 +67,11 @@ export default defineConfig({
     // From step 4 the Worker bundles Better Auth, so the first request in each
     // test file waits about 3 seconds while the Worker starts. That is close to
     // Vitest's 5-second default, so allow more room for that cold start.
-    testTimeout: 15_000,
+    // Step 17: a full run sends hundreds of queries to the shared Neon dev
+    // branch at once, so the slowest tests (the report Workflow, imports) can
+    // pass 15 seconds while each passes alone. Give them room, so a red run
+    // means a real failure, not a slow network.
+    hookTimeout: 45_000,
+    testTimeout: 45_000,
   },
 });
