@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../src/db/client";
-import { callTool } from "./helpers/mcp";
+import { callConfirmed, callTool } from "./helpers/mcp";
 import { removeCompany, seedCompany } from "./helpers/seed";
 import { signIn, type SignedIn } from "./helpers/sign-in";
 
@@ -106,7 +106,7 @@ describe.skipIf(!url)("draft order tools", () => {
   });
 
   it("clear_draft throws the draft away", async () => {
-    const res = await callTool(rep.token, "clear_draft");
+    const res = await callConfirmed(rep.token, "clear_draft");
     expect(res.result?.structuredContent).toEqual({ cleared: true });
     expect((await view(rep.token)).has_draft).toBe(false);
   });

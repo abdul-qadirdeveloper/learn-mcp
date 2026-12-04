@@ -52,6 +52,8 @@ export default defineConfig({
           // Fixed test values, so the tests never depend on your own .dev.vars.
           BETTER_AUTH_URL: "http://localhost:8787",
           BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
+          // Step 16: the key that seals confirmations (src/security/confirmations.ts).
+          CONFIRM_STATE_KEY: "test-only-confirmation-key-0123456789-abcdefghij",
           TEST_OWNER_DATABASE_URL: neonReady ? ownerUrl! : "",
           TEST_ENTERPRISE_OWNER_DATABASE_URL: enterpriseReady ? enterpriseOwnerUrl! : "",
           // Step 8: the deterministic test embedder, so tests never call Workers AI.

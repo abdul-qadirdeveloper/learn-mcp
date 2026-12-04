@@ -1,10 +1,11 @@
-import type { McpServer } from "@modelcontextprotocol/server";
+import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { batchRows, CSV_COLUMNS, CsvProblem, MAX_CSV_CHARS, MAX_ROWS, readOrderCsv, type CsvRow } from "../imports/csv";
 import { IMPORT_MESSAGE_VERSION, ROWS_PER_MESSAGE, type ImportMessage } from "../imports/messages";
 import { createImport, finishIfComplete, recordFailedRows } from "../imports/store";
+import { confirmationInput, splitConfirmation, type Confirmations } from "../security/confirmations";
 import { tenantEnvelope, type TenantContext } from "../tenant";
 import { adminOnly, toolError, withErrorHandling } from "./errors";
 
@@ -29,6 +30,8 @@ const inputSchema = z.object({
         `At most ${MAX_ROWS.toLocaleString("en-US")} rows. Pass the user's file exactly as given: don't fix, reorder or drop rows, because bad rows are reported back by row number.`,
     ),
   file_name: z.string().trim().min(1).max(100).optional().describe("The file's name, if the user gave one, so the import is easy to recognise later."),
+  // Step 16: the two-call confirmation fields (src/security/confirmations.ts).
+  ...confirmationInput,
 });
 type Input = z.infer<typeof inputSchema>;
 
@@ -45,7 +48,7 @@ const outputSchema = z.object({
 const MAX_MESSAGES_PER_SEND = 100;
 const MAX_BYTES_PER_SEND = 200_000;
 
-export function registerBulkImportOrders(server: McpServer, queue: Queue, databaseUrl: string, tenant: TenantContext): void {
+export function registerBulkImportOrders(server: McpServer, queue: Queue, databaseUrl: string, tenant: TenantContext, confirmations: Confirmations): void {
   server.registerTool(
     "bulk_import_orders",
     {
@@ -55,7 +58,8 @@ export function registerBulkImportOrders(server: McpServer, queue: Queue, databa
         "It checks the header and size, then answers within seconds with an import_id while the rows are imported in the background, usually within a minute. " +
         "Then call get_import_status with that import_id to report progress and any failed rows (with row numbers and reasons) to the user. " +
         "Each call starts a NEW import: never call it again for the same file, even if it seems slow; check get_import_status instead. " +
-        "Rows with an unknown customer or product, a bad date or quantity are skipped and reported, not guessed. It can't create customers or products.",
+        "Rows with an unknown customer or product, a bad date or quantity are skipped and reported, not guessed. It can't create customers or products. " +
+        "Imported orders can't be removed, so the user is asked to confirm by typing IMPORT; if this answers \"Confirmation needed\", follow its instructions.",
       inputSchema,
       outputSchema,
       // It adds orders and never changes or removes existing ones (not
@@ -66,7 +70,9 @@ export function registerBulkImportOrders(server: McpServer, queue: Queue, databa
     },
     withErrorHandling(
       "bulk_import_orders",
-      async ({ csv, file_name }: Input) => {
+      async (input: Input, ctx?: ServerContext) => {
+        const { args, answer } = splitConfirmation(input);
+        const { csv, file_name } = args;
         // A bulk import writes hundreds of orders at once, so only admins may start one.
         const forbidden = adminOnly(tenant, "import orders in bulk");
         if (forbidden) return forbidden;
@@ -79,6 +85,21 @@ export function registerBulkImportOrders(server: McpServer, queue: Queue, databa
           throw error;
         }
 
+        const orders = new Set(rows.map((r) => r.order_ref || `row:${r.row}`)).size;
+
+        // Step 16 (SECURITY.md R2): hundreds of orders that no tool can remove,
+        // so the user confirms the size first. The whole CSV is sealed (its
+        // hash), so a confirmation for one file can't import another.
+        const gate = await confirmations.confirm(ctx, {
+          tool: "bulk_import_orders",
+          args,
+          summary: `This imports ${rows.length} ${rows.length === 1 ? "row" : "rows"} as up to ${orders} ${orders === 1 ? "order" : "orders"} into ${tenant.orgName}${file_name ? ` from ${file_name}` : ""}. Imported orders can't be removed afterwards.`,
+          expect: "IMPORT",
+          expectLabel: "the word IMPORT",
+          answer,
+        });
+        if (gate) return gate;
+
         const importId = crypto.randomUUID();
         const envelope = tenantEnvelope(tenant);
         const messages: ImportMessage[] = batchRows(rows, ROWS_PER_MESSAGE).map((batch, i) => ({
@@ -88,7 +109,6 @@ export function registerBulkImportOrders(server: McpServer, queue: Queue, databa
           batch: i + 1,
           rows: batch,
         }));
-        const orders = new Set(rows.map((r) => r.order_ref || `row:${r.row}`)).size;
 
         // Record the import BEFORE sending anything, so the consumer always
         // finds it (a message can be consumed within milliseconds of sending).

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../../src/db/client";
-import { callTool } from "../helpers/mcp";
+import { callConfirmed, callTool } from "../helpers/mcp";
 import { removeCompany } from "../helpers/seed";
 import { signIn, type SignedIn } from "../helpers/sign-in";
 
@@ -41,7 +41,7 @@ describe.skipIf(!ownerUrl)("add_policy_document", () => {
   }, SLOW);
 
   it("replaces the previous version completely, in one go", async () => {
-    const res = await callTool(admin.token, "add_policy_document", { document_id: "cold-storage", content: V2 });
+    const res = await callConfirmed(admin.token, "add_policy_document", { document_id: "cold-storage", content: V2 });
     expect(res.result?.structuredContent).toMatchObject({ version: 2, replaced: true, passages: 1 });
     expect(await passagesOf(admin.orgId, "cold-storage")).toEqual([{ line: 4, content: "1. Chilled goods ship in insulated boxes with gel packs." }]);
   }, SLOW);

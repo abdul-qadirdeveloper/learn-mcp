@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { McpServer } from "@modelcontextprotocol/server";
 import { databaseUrlFor } from "./db/router";
 import type { TenantContext } from "./tenant";
+import { Confirmations } from "./security/confirmations";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerGetCompanySettings, registerUpdateCompanySettings } from "./tools/company-settings";
@@ -46,7 +47,11 @@ import { registerListRecentEvents } from "./tools/list-recent-events";
  * Sign-in data stays in D1.
  */
 export function createServer(tenant: TenantContext): McpServer {
-  const server = new McpServer({ name: "learn-mcp-step-16", version: "0.16.0" });
+  // Step 16: confirmations for destructive tools (src/security/confirmations.ts).
+  // The SDK runs `verify` on every requestState that comes back, before the
+  // tool runs, so a changed, expired or someone else's confirmation never reaches it.
+  const confirmations = new Confirmations(tenant, env.CONFIRM_STATE_KEY);
+  const server = new McpServer({ name: "learn-mcp-step-16", version: "0.16.0" }, { requestState: { verify: confirmations.verify } });
 
   // Who am I, and who else is in my company (both from D1).
   registerGetCurrentUser(server, tenant);
@@ -54,7 +59,7 @@ export function createServer(tenant: TenantContext): McpServer {
   // Step 7: my companies, and (admins) adding and removing people.
   registerListMyCompanies(server, env.DB, tenant);
   registerInviteMember(server, env.DB, tenant);
-  registerRemoveMember(server, env.DB, tenant);
+  registerRemoveMember(server, env.DB, tenant, confirmations);
 
   // The sales data (Neon), always only the tenant's company, through
   // Hyperdrive as the stockroom_app role (see wrangler.jsonc). The tenant
@@ -76,7 +81,7 @@ export function createServer(tenant: TenantContext): McpServer {
   // row-level security: policy rules that cite or abstain, and products by need.
   registerSearchSalesPolicy(server, databaseUrl, tenant);
   registerFindProducts(server, databaseUrl, tenant);
-  registerAddPolicyDocument(server, databaseUrl, tenant);
+  registerAddPolicyDocument(server, databaseUrl, tenant, confirmations);
 
   // Step 9: MCP Apps widgets, served as ui:// resources (src/widgets/).
   registerWidgetResources(server);
@@ -92,12 +97,12 @@ export function createServer(tenant: TenantContext): McpServer {
 
   // Step 11: a draft order built over several messages, kept in the user's own
   // UserState Durable Object (src/state/), then saved once with submit_draft.
-  registerDraftOrderTools(server, databaseUrl, tenant);
+  registerDraftOrderTools(server, databaseUrl, tenant, confirmations);
 
   // Step 12: bulk order imports in the background. The tool puts the rows on
   // the order-imports queue (env.ORDER_IMPORTS) and answers at once; the
   // Worker's queue() handler (src/imports/consumer.ts) writes them.
-  registerBulkImportOrders(server, env.ORDER_IMPORTS, databaseUrl, tenant);
+  registerBulkImportOrders(server, env.ORDER_IMPORTS, databaseUrl, tenant, confirmations);
   // ...and how one is going: rows done, rows failed and why, finished or not.
   registerGetImportStatus(server, databaseUrl, tenant);
 

@@ -1,4 +1,4 @@
-import type { CallToolResult } from "@modelcontextprotocol/server";
+import type { CallToolResult, InputRequiredResult } from "@modelcontextprotocol/server";
 import { missingScope, type StockroomScope } from "../auth/scopes";
 import { userStateFor } from "../state";
 import { WRITE_LIMIT } from "../state/user-state";
@@ -24,9 +24,10 @@ export function withErrorHandling<Args, Ctx = unknown>(
   toolName: string,
   // Step 14: the handler also gets the request context (ctx), which
   // generate_sales_report reads to see whether the client supports Tasks.
-  handler: (args: Args, ctx?: Ctx) => Promise<CallToolResult>,
+  // Step 16: or input_required, when a destructive tool asks the user to confirm.
+  handler: (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult>,
   options: { writes?: boolean; scope?: StockroomScope; tenant?: TenantContext; checkWith?: string } = {},
-): (args: Args, ctx?: Ctx) => Promise<CallToolResult> {
+): (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult> {
   return async (args, ctx) => {
     // Step 16: the token's scope, checked before anything else (src/auth/scopes.ts).
     // The tool's own requireScopes normally refuses first, with an HTTP 403;

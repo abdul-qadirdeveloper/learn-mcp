@@ -76,6 +76,7 @@ const SUBMIT_LOCK_MS = 60_000;
 const DRAFT = "draft";
 const SUBMIT_LOCK = "submit-lock";
 const WRITES = "writes";
+const USED_CONFIRMATIONS = "used-confirmations";
 
 export class UserState extends DurableObject<Env> {
   /**
@@ -104,6 +105,28 @@ export class UserState extends DurableObject<Env> {
     // Forget these times once they leave the window (see alarm()).
     await this.cleanUpBy(now + WRITE_WINDOW_MS);
     return { ok: true, remaining: WRITE_LIMIT - recent.length };
+  }
+
+  /**
+   * Step 16: marks a confirmation (src/security/confirmations.ts) as used.
+   * Returns true the first time, false for any later use of the same id: a
+   * replayed confirmation is refused. The object runs one call at a time, so
+   * two parallel replays can't both see "not used yet". Ids are kept only
+   * until the confirmation itself expires; after that the seal refuses it anyway.
+   */
+  async useConfirmation(id: string, expiresAt: number, now = Date.now()): Promise<boolean> {
+    const used = this.usedConfirmations(now);
+    if (id in used) return false;
+    used[id] = expiresAt;
+    this.ctx.storage.kv.put(USED_CONFIRMATIONS, used);
+    await this.cleanUpBy(expiresAt);
+    return true;
+  }
+
+  /** The confirmation ids still within their lifetime (expired ones dropped). */
+  private usedConfirmations(now: number): Record<string, number> {
+    const all = this.ctx.storage.kv.get<Record<string, number>>(USED_CONFIRMATIONS) ?? {};
+    return Object.fromEntries(Object.entries(all).filter(([, expiresAt]) => expiresAt > now));
   }
 
   /** The current draft, or null if there is none. */
@@ -206,6 +229,12 @@ export class UserState extends DurableObject<Env> {
     if (writes.length) this.ctx.storage.kv.put(WRITES, writes);
     else this.ctx.storage.kv.delete(WRITES);
 
+    // Step 16: forget used confirmations once they have expired.
+    const used = this.usedConfirmations(now);
+    const usedUntil = Object.values(used);
+    if (usedUntil.length) this.ctx.storage.kv.put(USED_CONFIRMATIONS, used);
+    else this.ctx.storage.kv.delete(USED_CONFIRMATIONS);
+
     // What is still here, and when it next needs looking at.
     const kept = this.getDraft();
     const lock = this.ctx.storage.kv.get<SubmitLock>(SUBMIT_LOCK);
@@ -213,6 +242,7 @@ export class UserState extends DurableObject<Env> {
     const next = Math.min(
       kept ? (this.lockHeld(now) ? now + SUBMIT_LOCK_MS : kept.updatedAt + DRAFT_TTL_MS) : Infinity,
       writes.length ? writes[writes.length - 1]! + WRITE_WINDOW_MS : Infinity,
+      usedUntil.length ? Math.min(...usedUntil) : Infinity,
     );
 
     if (next === Infinity) {

@@ -5,7 +5,7 @@ import { withDb } from "../../src/db/client";
 import { DEAD_LETTER_QUEUE, handleImportBatch, IMPORTS_QUEUE } from "../../src/imports/consumer";
 import type { CsvRow } from "../../src/imports/csv";
 import type { ImportMessage } from "../../src/imports/messages";
-import { callTool } from "../helpers/mcp";
+import { callConfirmed, callTool } from "../helpers/mcp";
 import { removeCompany, seedCompany } from "../helpers/seed";
 import { signIn, type SignedIn } from "../helpers/sign-in";
 
@@ -193,7 +193,7 @@ describe.skipIf(!url)("order import consumer", () => {
 
   it("end to end: bulk_import_orders, the real local queue, the consumer, a finished import", async () => {
     const csv = ["order_ref,order_date,customer_email,product,quantity", `E2E-1,2026-11-03,${CUSTOMER},Barcode Scanner,4`, `E2E-2,2026-11-03,${CUSTOMER},Nope,1`].join("\n");
-    const res = await callTool(admin.token, "bulk_import_orders", { csv });
+    const res = await callConfirmed(admin.token, "bulk_import_orders", { csv });
     const importId = (res.result?.structuredContent as { import_id: string }).import_id;
     // The local queue delivers after max_batch_timeout (5 s); poll until the import finishes.
     let status = await statusOf(admin.orgId, importId);

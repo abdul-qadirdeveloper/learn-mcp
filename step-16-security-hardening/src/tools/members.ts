@@ -1,7 +1,8 @@
-import type { McpServer } from "@modelcontextprotocol/server";
+import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
 import { getAuth } from "../auth/auth";
+import { confirmationInput, splitConfirmation, type Confirmations } from "../security/confirmations";
 import type { TenantContext } from "../tenant";
 import { adminOnly, toolError, withErrorHandling } from "./errors";
 
@@ -34,6 +35,9 @@ const emailInput = z.object({
 const inviteInput = emailInput.extend({
   role: z.enum(["member", "admin"]).default("member").describe("member (the default) or admin. Admins can change settings and manage members."),
 });
+
+// Step 16: remove_member also takes the two-call confirmation fields (src/security/confirmations.ts).
+const removeInput = emailInput.extend(confirmationInput);
 
 const memberOutput = z.object({ email: z.string(), name: z.string(), role: z.enum(["member", "admin"]) });
 
@@ -101,20 +105,22 @@ export function registerInviteMember(server: McpServer, db: D1Database, tenant: 
   );
 }
 
-export function registerRemoveMember(server: McpServer, db: D1Database, tenant: TenantContext): void {
+export function registerRemoveMember(server: McpServer, db: D1Database, tenant: TenantContext, confirmations: Confirmations): void {
   server.registerTool(
     "remove_member",
     {
       title: "Remove a person from the company (admins only)",
       description:
-        "Remove someone from the signed-in company by their email. They lose access to the company's data on their very next request, even if their app is still connected. Their account and their other companies are not affected, and the company's orders stay. The company's last admin can't be removed. Only company admins may use this. Always confirm with the user before calling.",
-      inputSchema: emailInput,
+        "Remove someone from the signed-in company by their email. They lose access to the company's data on their very next request, even if their app is still connected. Their account and their other companies are not affected, and the company's orders stay. The company's last admin can't be removed. Only company admins may use this. The user is asked to confirm by typing the person's email; if this answers \"Confirmation needed\", follow its instructions.",
+      inputSchema: removeInput,
       outputSchema: memberOutput,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
       scopeChallenge: needs(SCOPE.admin),
     },
-    withErrorHandling("remove_member", async ({ email }: z.infer<typeof emailInput>) => {
+    withErrorHandling("remove_member", async (input: z.infer<typeof removeInput>, ctx?: ServerContext) => {
+      const { args, answer } = splitConfirmation(input);
+      const { email } = args;
       const refused = adminOnly(tenant, "remove people from the company");
       if (refused) return refused;
 
@@ -134,6 +140,17 @@ export function registerRemoveMember(server: McpServer, db: D1Database, tenant: 
           return toolError(`${email} is the only admin of ${tenant.orgName}, so they can't be removed. Make someone else an admin first.`);
         }
       }
+
+      // Step 16 (SECURITY.md R2): the user confirms, by typing the email, before anything changes.
+      const gate = await confirmations.confirm(ctx, {
+        tool: "remove_member",
+        args,
+        summary: `This removes ${user.name} <${user.email}> (${isAdmin(role) ? "an admin" : "a member"}) from ${tenant.orgName}. They lose access to the company's data on their next request. Their account, their other companies and the company's orders stay.`,
+        expect: user.email,
+        expectLabel: `their email address, ${user.email}`,
+        answer,
+      });
+      if (gate) return gate;
 
       // Better Auth's remove-member endpoint needs a browser session, which an
       // MCP call doesn't have, so the row goes directly. Scoped to the tenant's

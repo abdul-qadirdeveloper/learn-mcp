@@ -72,3 +72,34 @@ export async function callTool(token: string, name: string, args: Record<string,
   expect(body.error).toBeUndefined();
   return body;
 }
+
+/**
+ * Step 16: what the user types to confirm each destructive tool
+ * (src/security/confirmations.ts), worked out from the call's arguments.
+ */
+const CONFIRM_WITH: Record<string, (args: Record<string, unknown>) => string> = {
+  remove_member: (args) => String(args.email),
+  clear_draft: () => "DISCARD",
+  add_policy_document: (args) => String(args.document_id),
+  bulk_import_orders: () => "IMPORT",
+};
+
+/** The confirmation_token in a "Confirmation needed" answer, or null if the answer isn't one. */
+export function confirmationTokenIn(res: ToolResponse): string | null {
+  const text = res.result?.content?.[0]?.text ?? "";
+  if (!res.result?.isError || !text.startsWith("Confirmation needed")) return null;
+  return /confirmation_token: (\S+)/.exec(text)?.[1] ?? null;
+}
+
+/**
+ * Calls a destructive tool and, if it asks, confirms it the two-call way, as
+ * a client without elicitation does (these test requests declare no
+ * elicitation capability): the same arguments again, plus the token and what
+ * the user typed. Returns the second answer, or the first if it didn't ask.
+ */
+export async function callConfirmed(token: string, name: string, args: Record<string, unknown> = {}): Promise<ToolResponse> {
+  const first = await callTool(token, name, args);
+  const confirmationToken = confirmationTokenIn(first);
+  if (!confirmationToken) return first;
+  return callTool(token, name, { ...args, confirmation_token: confirmationToken, confirm_text: CONFIRM_WITH[name]!(args) });
+}

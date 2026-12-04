@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../../src/db/client";
-import { callTool, postMcp, readBody } from "../helpers/mcp";
+import { callConfirmed, callTool, postMcp, readBody } from "../helpers/mcp";
 import { removeCompany, seedCompany } from "../helpers/seed";
 import { signIn, type SignedIn } from "../helpers/sign-in";
 
@@ -35,7 +35,7 @@ describe.skipIf(!url)("bulk_import_orders", () => {
   });
 
   it("records the import and answers at once with an import ID", async () => {
-    const res = await callTool(admin.token, "bulk_import_orders", { csv: CSV, file_name: "november.csv" });
+    const res = await callConfirmed(admin.token, "bulk_import_orders", { csv: CSV, file_name: "november.csv" });
     expect(res.result?.isError).toBeFalsy();
     const out = res.result?.structuredContent as { import_id: string; status: string; rows: number; orders: number; messages_queued: number };
     expect(out).toMatchObject({ status: "running", rows: 3, orders: 2, messages_queued: 1, rows_not_queued: 0 });

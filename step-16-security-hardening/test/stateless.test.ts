@@ -1,3 +1,4 @@
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createServer } from "../src/server";
 import { withErrorHandling } from "../src/tools/errors";
@@ -37,7 +38,8 @@ describe("stateless /mcp", () => {
     const failing = withErrorHandling("answer_business_question", async () => {
       throw new Error("connect ECONNREFUSED internal-detail");
     });
-    const result = await failing({});
+    // Step 16: a handler may also answer input_required; this one can only fail.
+    const result = (await failing({})) as CallToolResult;
     expect(result.isError).toBe(true);
     const text = result.content[0]?.type === "text" ? result.content[0].text : "";
     expect(text).toContain("Try the same call again");

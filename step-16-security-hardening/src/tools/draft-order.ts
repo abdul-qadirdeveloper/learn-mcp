@@ -1,9 +1,10 @@
-import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import type { CallToolResult, McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { userStateFor } from "../state";
 import { MAX_DRAFT_LINES, type Draft } from "../state/user-state";
+import { confirmationInput, splitConfirmation, type Confirmations } from "../security/confirmations";
 import { tenantEnvelope, type TenantContext } from "../tenant";
 import { recordOrderEvents, type PendingEvent } from "../events/outbox";
 import { publishEvents } from "../events/publish";
@@ -96,7 +97,7 @@ const addInput = z
   });
 type AddInput = z.infer<typeof addInput>;
 
-export function registerDraftOrderTools(server: McpServer, databaseUrl: string, tenant: TenantContext): void {
+export function registerDraftOrderTools(server: McpServer, databaseUrl: string, tenant: TenantContext, confirmations: Confirmations): void {
   // Every call reaches the same object for this user in this company, from
   // whichever copy of the Worker answers it, in Claude or in ChatGPT.
   const state = () => userStateFor(tenant);
@@ -171,8 +172,10 @@ export function registerDraftOrderTools(server: McpServer, databaseUrl: string, 
     {
       title: "Clear the draft order",
       description:
-        "Throw away the signed-in user's draft order without saving it. Only call this when the user asks to discard, cancel or start over on their draft; it can't be undone. Saved orders are never affected.",
-      inputSchema: z.object({}),
+        "Throw away the signed-in user's draft order without saving it. Only call this when the user asks to discard, cancel or start over on their draft; it can't be undone. Saved orders are never affected. " +
+        "The user is asked to confirm by typing DISCARD; if this answers \"Confirmation needed\", follow its instructions.",
+      // Step 16: only the two-call confirmation fields (src/security/confirmations.ts).
+      inputSchema: z.object(confirmationInput),
       outputSchema: z.object({ cleared: z.boolean() }),
       // Destructive: the draft is gone for good. Idempotent: clearing twice is the same as once.
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -181,7 +184,23 @@ export function registerDraftOrderTools(server: McpServer, databaseUrl: string, 
     },
     withErrorHandling(
       "clear_draft",
-      async (): Promise<CallToolResult> => {
+      async (input: z.infer<z.ZodObject<typeof confirmationInput>>, ctx?: ServerContext) => {
+        const { answer } = splitConfirmation(input);
+        // Nothing to lose, nothing to confirm.
+        const draft = await state().getDraft();
+        if (!draft) return { content: [{ type: "text", text: "There was no draft order to discard." }], structuredContent: { cleared: false } };
+        // Step 16 (SECURITY.md R2): the user confirms THIS draft. Its id and last
+        // change are what is sealed, so a draft changed after they confirmed
+        // (another item added) needs a new confirmation.
+        const gate = await confirmations.confirm(ctx, {
+          tool: "clear_draft",
+          args: { draft_id: draft.draftId, updated_at: draft.updatedAt },
+          summary: `This discards your draft order for ${draft.customer ?? "(no customer yet)"} with ${draft.lines.length} ${draft.lines.length === 1 ? "item" : "items"} (${draft.lines.map((l) => `${l.quantity} x ${l.product}`).join(", ") || "none"}) without saving it.`,
+          expect: "DISCARD",
+          expectLabel: "the word DISCARD",
+          answer,
+        });
+        if (gate) return gate;
         const result = await state().clearDraft();
         if (!result.ok) return toolError(BUSY);
         const text = result.cleared ? "The draft order was discarded." : "There was no draft order to discard.";

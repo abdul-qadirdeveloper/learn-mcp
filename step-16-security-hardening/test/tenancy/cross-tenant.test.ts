@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../../src/db/client";
 import { tenantKey } from "../../src/tenant";
 import { WIDGETS } from "../../src/widgets";
-import { callTool, postMcp, readBody, type ToolResponse } from "../helpers/mcp";
+import { callConfirmed, callTool, postMcp, readBody, type ToolResponse } from "../helpers/mcp";
 import { getSkill, listSkills, readFile } from "../helpers/skills";
 import { emptyCounts, ownerCounts, removeCompany, seedCompany } from "../helpers/seed";
 import { signIn, type SignedIn } from "../helpers/sign-in";
@@ -271,7 +271,7 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
 
   it("a removed member of B loses access to B's dedicated data on the next call", async () => {
     expect((await callTool(bMember.token, "list_orders", { limit: 1 })).result?.isError).toBeFalsy();
-    expect((await callTool(b.token, "remove_member", { email: bMember.email })).result?.isError).toBeFalsy();
+    expect((await callConfirmed(b.token, "remove_member", { email: bMember.email })).result?.isError).toBeFalsy();
     const res = await postMcp(bMember.token, "tools/call", { name: "list_orders", arguments: {} }, "list_orders");
     expect(res.status).toBe(403);
     expectNothingOfB("removed member", await readBody(res));

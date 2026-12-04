@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { withDb } from "../../src/db/client";
 import { tenantKey } from "../../src/tenant";
-import { callTool, postMcp, readBody } from "../helpers/mcp";
+import { callConfirmed, callTool, postMcp, readBody } from "../helpers/mcp";
 import { signIn, type SignedIn } from "../helpers/sign-in";
 
 /**
@@ -132,7 +132,7 @@ describe("invite_member and remove_member", () => {
 
   it("a removed member loses access on their very next call", async () => {
     expect((await callTool(member.token, "get_current_user")).result?.isError).toBeFalsy();
-    const res = await callTool(admin.token, "remove_member", { email: member.email });
+    const res = await callConfirmed(admin.token, "remove_member", { email: member.email });
     expect(res.result?.isError).toBeFalsy();
     expect(await roleOf(member, admin.orgId)).toBeNull();
     const next = await postMcp(member.token, "tools/call", { name: "get_current_user", arguments: {} }, "get_current_user");
