@@ -113,6 +113,10 @@ Tested on 3 December 2026 against `https://learn-mcp-step-15.aqma.workers.dev/mc
 
 **Client support (matrix checked 2026-12-03):** Claude has no Events support listed, so the fallback tool did the job. ChatGPT lists webhook only, but it didn't offer to subscribe to this server, so no webhook was delivered in my test. Push isn't offered by this server.
 
+## Practice questions
+
+Practice: 1 B, 2 A, 3 D, 4 C, 5 B, 6 A, 7 D, 8 C, 9 B, 10 D
+
 ## Reflection
 
 ### What I learned
