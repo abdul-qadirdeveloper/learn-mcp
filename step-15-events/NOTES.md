@@ -87,12 +87,42 @@ Connect `https://learn-mcp-step-15.aqma.workers.dev/mcp` in Claude and in ChatGP
 
 ## Results
 
-_To fill in after testing in Claude and ChatGPT._
+Tested on 3 December 2026 against `https://learn-mcp-step-15.aqma.workers.dev/mcp`. Neither client subscribed through the Events extension, so both used the `list_recent_events` fallback, as planned.
+
+**Claude (claude.ai)** (`claude.png`, `claude-1.png` to `claude-4.png`)
+
+| Test | What I did | What happened | Pass |
+| --- | --- | --- | --- |
+| `order.created` | Created an order for Harbor Street Mart (1 Barcode Scanner), then asked "Anything new? List recent events." | Order SO-00369 ($129.00) was saved. `list_recent_events` showed one New order event for SO-00369, Harbor Street Mart, 1 product, $129.00, with no email in it. | ✅ |
+| Next action: widget | Said "yes" to the offer to show orders and sales. | The OrdersTable widget showed SO-00369 at the top (369 orders), and the SalesChart showed December's $129.00 against earlier months. | ✅ |
+| `sales.threshold_reached` | Set the monthly sales target to $1, then created another order (1 USB-C Cable). | The next list showed two events from order SO-00370: Sales target reached (December at $135.50 against $1.00) and New order (SO-00370, $6.50). | ✅ |
+| Sent only once | Set the target to $1 again and asked again. | Claude confirmed the target was already $1 and that December's event had already fired. No second threshold event appeared. | ✅ |
+| Clean-up | "Remove the monthly sales target." | The target was removed (stored as none). | ✅ |
+
+**ChatGPT** (`chatgpt-1.png`, `chatgpt-2.png`)
+
+| Test | What I did | What happened | Pass |
+| --- | --- | --- | --- |
+| `order.created` | Asked "Anything new? List recent events." in the ChatGPT company. | One New order event: SO-00365, Harbor Street Mart, $129.00, 1 item. No target event, as expected with no target set. | ✅ |
+| Next action: widget | Said "yes" to seeing the order. | The OrdersTable widget showed SO-00365 only, so the suggested call filtered to that day. | ✅ |
+| Monthly target | Set the target to $1, then asked to remove it. | ChatGPT asked to confirm before each change and updated the setting. I didn't create an order while the target was set, so I saw `sales.threshold_reached` in Claude only. | ✅ (partial) |
+
+**Isolation:** each client saw only its own company's orders and events. Claude's company had SO-00369 and SO-00370, and ChatGPT's company had SO-00365. Neither list showed the other company's orders. The automated cross-company tests also pass (279 tests).
+
+**What surprised me:** before the second order, Claude predicted that December would not send the target event, because the month was already over $1. It did send it, because the event goes out with the first order after the target is set, as long as none was sent that month. Claude corrected itself in the next answer. The event description could say this more clearly.
+
+**Client support (matrix checked 2026-12-03):** Claude has no Events support listed, so the fallback tool did the job. ChatGPT lists webhook only, but it didn't offer to subscribe to this server, so no webhook was delivered in my test. Push isn't offered by this server.
 
 ## Reflection
 
 ### What I learned
 
+I learned how to let an MCP server speak up on its own when something important happens—like a new order coming in or monthly sales hitting a target—instead of making the AI keep asking for updates over and over. I also learned that since MCP Events (io.modelcontextprotocol/events) is still in beta and clients handle it differently (polling, pushing, or webhooks), it's smart to attach unique IDs to avoid duplicates and keep a plain list_recent_events fallback tool ready.
+
 ### What was hard, and how I got past it
 
+The trickiest part was making sure events don't get lost, sent twice, or accidentally leaked to the wrong company when nobody is actively watching. I got past this by writing events to an outbox table in the exact same database transaction as the order, passing them through a Cloudflare Queue so slow clients never block a tool call, and locking every event inside a tenant envelope so subscribers only ever see their own company's updates.
+
 ### What I will learn next on my own
+
+Next, I want to explore how to harden this setup against real-world security threats and SSRF risks on webhooks in Step 16: Security Hardening for MCP Servers, and keep tracking the Extensions client support matrix to see when native Events support lands in Claude.
