@@ -29,6 +29,7 @@
     "eval:retrieval:ci": "node scripts/eval-retrieval.mjs --model=test",
     "tenant:set-tier": "node scripts/set-tier.mjs",
     "tenant:set-tier:production": "node scripts/set-tier.mjs --production",
+    "evals": "node scripts/run-evals.mjs",
     "build:widgets": "node scripts/build-widgets.mjs",
     "widgets:preview": "npm run build:widgets && vite --config preview/vite.config.mjs"
   },
@@ -49,6 +50,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
     "@cloudflare/vitest-plugin": "1.10.0",
     "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "26.6.11",
