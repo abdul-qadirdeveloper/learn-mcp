@@ -1,5 +1,6 @@
 import type { CallToolResult, InputRequiredResult } from "@modelcontextprotocol/server";
 import { missingScope, type StockroomScope } from "../auth/scopes";
+import { markUntrusted, UNTRUSTED_SOURCES } from "../security/untrusted";
 import { userStateFor } from "../state";
 import { WRITE_LIMIT } from "../state/user-state";
 import type { TenantContext } from "../tenant";
@@ -43,7 +44,12 @@ export function withErrorHandling<Args, Ctx = unknown>(
       if (refusal) return refusal;
     }
     try {
-      return await handler(args, ctx);
+      const result = await handler(args, ctx);
+      // Step 16 (SECURITY.md R1): a result carrying outsider-written text says
+      // so (src/security/untrusted.ts). Errors, forms and tasks are left as they are.
+      const sources = UNTRUSTED_SOURCES[toolName];
+      if (sources && !result.isError && !("resultType" in result)) return markUntrusted(result as CallToolResult, sources);
+      return result;
     } catch (error) {
       // A problem the tenant can fix (an unknown product, say): its message is meant for the model.
       if (error instanceof InputProblem) return toolError(error.message);

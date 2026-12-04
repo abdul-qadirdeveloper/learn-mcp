@@ -2,6 +2,8 @@ import type { Client } from "pg";
 import { forTenant } from "../db/tenant";
 import { databaseUrlFor, placementOf } from "../db/router";
 import { resolveTenant } from "../tenant";
+import { quoteValue } from "../security/untrusted";
+import { IMPORTS_DEAD_LETTER } from "../security/service-identities";
 import { importMessageSchema, type ImportMessage } from "./messages";
 import { finishIfComplete, recordFailedRows, recordImportedRows, stopImport } from "./store";
 import type { CsvRow } from "./csv";
@@ -158,7 +160,7 @@ async function handleDeadLetter(body: unknown, env: Env): Promise<void> {
     );
     await finishIfComplete(client, m.tenant.orgId, m.importId);
   });
-  console.warn(JSON.stringify({ event: "import_dead_letter", ...idsOf(m), batch: m.batch, rows: m.rows.length }));
+  console.warn(JSON.stringify({ event: "import_dead_letter", ...idsOf(m), batch: m.batch, rows: m.rows.length, by: IMPORTS_DEAD_LETTER.id }));
 }
 
 // ---------- Rows to orders ----------
@@ -196,8 +198,8 @@ async function importRows(db: Client, orgId: string, importId: string, all: read
   let imported = 0;
   for (const order of orders) {
     const problems = [
-      ...(customers.has(order.email.toLowerCase()) ? [] : [{ row: order.rows[0]!, reason: `Unknown customer "${order.email}": no customer with this email in the company. Add the customer first, or fix the email.` }]),
-      ...order.lines.filter((l) => !products.has(l.product.toLowerCase())).map((l) => ({ row: l.row, reason: `Unknown product "${l.product}": use the exact product name from the catalog.` })),
+      ...(customers.has(order.email.toLowerCase()) ? [] : [{ row: order.rows[0]!, reason: `Unknown customer ${quoteValue(order.email)}: no customer with this email in the company. Add the customer first, or fix the email.` }]),
+      ...order.lines.filter((l) => !products.has(l.product.toLowerCase())).map((l) => ({ row: l.row, reason: `Unknown product ${quoteValue(l.product)}: use the exact product name from the catalog.` })),
     ];
     if (problems.length) {
       failures.push(...failWholeOrder(order, problems));
@@ -266,13 +268,13 @@ function groupIntoOrders(rows: readonly CsvRow[], failures: Failure[]): Order[] 
     const first = lines[0]!;
     for (const r of lines.slice(1)) {
       if (r.order_date !== first.order_date || r.customer_email.toLowerCase() !== first.customer_email.toLowerCase()) {
-        problems.push({ row: r.row, reason: `Order ${ref} has different dates or customers on different rows (row ${first.row} and row ${r.row}). All rows of one order need the same order_date and customer_email.` });
+        problems.push({ row: r.row, reason: `Order ${quoteValue(ref)} has different dates or customers on different rows (row ${first.row} and row ${r.row}). All rows of one order need the same order_date and customer_email.` });
       }
     }
     const products = lines.map((r) => r.product.toLowerCase());
     for (const r of lines) {
       if (products.indexOf(r.product.toLowerCase()) !== lines.indexOf(r)) {
-        problems.push({ row: r.row, reason: `Product "${r.product}" appears twice in order ${ref}. Put it on one row with the total quantity.` });
+        problems.push({ row: r.row, reason: `Product ${quoteValue(r.product)} appears twice in order ${quoteValue(ref)}. Put it on one row with the total quantity.` });
       }
     }
     const order = { ref, rows: lines.map((r) => r.row), date: first.order_date, email: first.customer_email, lines: lines.map((r) => ({ row: r.row, product: r.product, quantity: Number(r.quantity) })) };
@@ -286,12 +288,12 @@ function groupIntoOrders(rows: readonly CsvRow[], failures: Failure[]): Order[] 
 function rowProblems(r: CsvRow): string[] {
   const problems: string[] = [];
   if (r.order_ref.length > 50) problems.push("order_ref is longer than 50 characters.");
-  if (!isValidDate(r.order_date)) problems.push(`order_date "${r.order_date.slice(0, 20)}" isn't a real date in the form YYYY-MM-DD.`);
+  if (!isValidDate(r.order_date)) problems.push(`order_date ${quoteValue(r.order_date, 20)} isn't a real date in the form YYYY-MM-DD.`);
   else if (r.order_date < "2000-01-01" || r.order_date > tomorrowUtc()) problems.push(`order_date ${r.order_date} is out of range: it must be from 2000-01-01 up to today.`);
   if (r.customer_email === "" || r.customer_email.length > 254) problems.push("customer_email is empty or too long.");
   if (r.product === "" || r.product.length > 100) problems.push("product is empty or longer than 100 characters.");
   if (!/^[0-9]{1,5}$/.test(r.quantity) || Number(r.quantity) < 1 || Number(r.quantity) > MAX_QUANTITY) {
-    problems.push(`quantity "${r.quantity.slice(0, 20)}" must be a whole number from 1 to ${MAX_QUANTITY.toLocaleString("en-US")}.`);
+    problems.push(`quantity ${quoteValue(r.quantity, 20)} must be a whole number from 1 to ${MAX_QUANTITY.toLocaleString("en-US")}.`);
   }
   return problems;
 }
@@ -303,7 +305,7 @@ function failWholeOrder(order: Pick<Order, "ref" | "rows">, problems: Failure[])
   const badRows = [...bad.keys()].sort((a, b) => a - b);
   return order.rows.map((row) => ({
     row,
-    reason: bad.get(row) ?? `Not imported because order ${order.ref} has a bad row (row ${badRows.join(", row ")}). Fix that row and import the whole order again.`,
+    reason: bad.get(row) ?? `Not imported because order ${quoteValue(order.ref)} has a bad row (row ${badRows.join(", row ")}). Fix that row and import the whole order again.`,
   }));
 }
 

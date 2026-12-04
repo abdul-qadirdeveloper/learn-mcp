@@ -97,7 +97,7 @@ describe.skipIf(!url)("order import consumer", () => {
     expect(status.rows.filter((r) => r.status === "imported").map((r) => r.row_number)).toEqual([1, 2]);
     const reasons = Object.fromEntries(status.rows.filter((r) => r.status === "failed").map((r) => [r.row_number, r.reason]));
     expect(reasons[3]).toMatch(/Unknown product "Flux Capacitor"/);
-    expect(reasons[4]).toMatch(/order B has a bad row \(row 3\)/);
+    expect(reasons[4]).toMatch(/order "B" has a bad row \(row 3\)/);
     expect(reasons[5]).toMatch(/quantity "0" must be a whole number from 1 to 10,000/);
     expect(reasons[6]).toMatch(/isn't a real date/);
     expect(reasons[7]).toMatch(/order_ref is empty/);

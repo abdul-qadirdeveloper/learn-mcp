@@ -1,6 +1,7 @@
 import { databaseUrlFor, placementOf } from "../db/router";
 import { forTenant } from "../db/tenant";
 import { resolveTenant } from "../tenant";
+import { EVENTS_SWEEP } from "../security/service-identities";
 import { withNextActions } from "./actions";
 import { loadEvent, markPublished } from "./outbox";
 import { companyEventsFor, eventMessageSchema, EVENTS_QUEUE, type EventMessage } from "./publish";
@@ -161,9 +162,9 @@ export async function sweepUnpublishedEvents(env: Env): Promise<number> {
       queued += rows.length;
     } catch (error) {
       // One company's database being down must not stop the others' sweep.
-      console.error(JSON.stringify({ event: "events_sweep_failed", org_id: orgId, error: String(error).slice(0, 200), by: "service:events-sweep" }));
+      console.error(JSON.stringify({ event: "events_sweep_failed", org_id: orgId, error: String(error).slice(0, 200), by: EVENTS_SWEEP.id }));
     }
   }
-  if (queued > 0) console.log(JSON.stringify({ event: "events_swept", queued, by: "service:events-sweep" }));
+  if (queued > 0) console.log(JSON.stringify({ event: "events_swept", queued, by: EVENTS_SWEEP.id }));
   return queued;
 }

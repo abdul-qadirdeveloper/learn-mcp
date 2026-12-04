@@ -165,6 +165,40 @@ describe("confirmations with a form (elicitation)", () => {
     expect(await memberEmails(admin.token)).toContain(leaver.email);
   }, 60_000);
 
+  it("refuses the confirmation of an admin demoted, or removed, between being asked and confirming", async () => {
+    // Authority at run time: the role is read again on the confirming call, so
+    // a confirmation given while still an admin is worth nothing after a demotion.
+    const setRole = (user: SignedIn, role: string) =>
+      env.DB.prepare(`update "member" set "role" = ? where "organizationId" = ? and "userId" = ?`).bind(role, admin.orgId, user.userId).run();
+    const second = await signIn("Confirm Mid-Run Admin", { joinOrgId: admin.orgId });
+    await setRole(second, "admin");
+    const target = await signIn("Confirm Mid-Run Target", { joinOrgId: admin.orgId });
+    const args = { email: target.email };
+
+    const { requestState } = (await callAsFormClient(second.token, "remove_member", args)).result!;
+    await setRole(second, "member");
+    const demoted = await callAsFormClient(second.token, "remove_member", args, { requestState, inputResponses: typed(target.email) });
+    expect(textOf(demoted)).toMatch(/^Forbidden \(403\)/);
+
+    await setRole(second, "admin");
+    const { requestState: beforeRemoval } = (await callAsFormClient(second.token, "remove_member", args)).result!;
+    await env.DB.prepare(`delete from "member" where "organizationId" = ? and "userId" = ?`).bind(admin.orgId, second.userId).run();
+    const removed = await postMcp(
+      second.token,
+      "tools/call",
+      {
+        _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": FORM_CLIENT },
+        name: "remove_member",
+        arguments: args,
+        requestState: beforeRemoval,
+        inputResponses: typed(target.email),
+      },
+      "remove_member",
+    );
+    expect(removed.status).toBe(403);
+    expect(await memberEmails(admin.token)).toContain(target.email);
+  }, 60_000);
+
   it("a member is refused as before (403), without being asked to confirm anything", async () => {
     const res = await callAsFormClient(member.token, "remove_member", { email: admin.email });
     expect(res.result?.resultType).not.toBe("input_required");

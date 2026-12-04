@@ -57,14 +57,23 @@ function decodeCursor(cursor: string): number {
 // ---- Params ----------------------------------------------------------------
 
 const eventName = z.string().max(100);
-/** Neither event takes arguments; an unknown argument is refused, not ignored. */
-const eventArguments = z.record(z.string(), z.unknown()).optional();
+/**
+ * Neither event takes arguments; an unknown argument is refused, not ignored
+ * (checkEvent). Step 16: bounded too, so a huge object is refused before it is read.
+ */
+const eventArguments = z
+  .record(z.string().max(100), z.unknown())
+  .refine((args) => Object.keys(args).length <= 10, "arguments can have at most 10 keys.")
+  .optional();
+/** Step 16: the outbox keeps a day of events to replay from, so a year is a generous ceiling. */
+const YEAR_MS = 366 * 24 * 3600 * 1000;
+const maxAgeMs = z.number().int().positive().max(YEAR_MS, "maxAgeMs can be at most a year.").optional();
 
 const pollParams = z.object({
   name: eventName,
   arguments: eventArguments,
   cursor: z.string().max(64).nullable(),
-  maxAgeMs: z.number().int().positive().optional(),
+  maxAgeMs,
   maxEvents: z.number().int().min(1).max(MAX_EVENTS_PER_POLL).optional(),
 });
 
@@ -73,8 +82,9 @@ const subscribeParams = z.object({
   arguments: eventArguments,
   delivery: z.object({ mode: z.literal("webhook"), url: z.string().max(2048), secret: z.string().max(200) }),
   cursor: z.string().max(64).nullable().optional(),
-  maxAgeMs: z.number().int().positive().optional(),
-  ttlMs: z.number().int().positive().nullable().optional(),
+  maxAgeMs,
+  // A client may ask for any lifetime up to a year; we grant at most a day (MAX_SUBSCRIPTION_TTL_MS).
+  ttlMs: z.number().int().positive().max(YEAR_MS, "ttlMs can be at most a year.").nullable().optional(),
 });
 
 const unsubscribeParams = z.object({
@@ -103,7 +113,7 @@ export function registerEvents(server: McpServer, databaseUrl: string, tenant: T
   server.server.registerCapabilities({ extensions: { [EVENTS_EXTENSION]: {} } });
   const db = { tenant, databaseUrl };
 
-  server.server.setRequestHandler("events/list", { params: z.object({ cursor: z.string().optional() }).optional() }, async () => ({
+  server.server.setRequestHandler("events/list", { params: z.object({ cursor: z.string().max(64).optional() }).optional() }, async () => ({
     resultType: "complete",
     events: eventDescriptors(),
   }));

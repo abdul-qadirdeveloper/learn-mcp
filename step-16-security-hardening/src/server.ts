@@ -3,6 +3,9 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { databaseUrlFor } from "./db/router";
 import type { TenantContext } from "./tenant";
 import { Confirmations } from "./security/confirmations";
+
+/** Step 16: the most array elements and object members one tool call's arguments may hold. */
+export const MAX_TOOL_INPUT_ELEMENTS = 500;
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerGetCompanySettings, registerUpdateCompanySettings } from "./tools/company-settings";
@@ -51,7 +54,13 @@ export function createServer(tenant: TenantContext): McpServer {
   // The SDK runs `verify` on every requestState that comes back, before the
   // tool runs, so a changed, expired or someone else's confirmation never reaches it.
   const confirmations = new Confirmations(tenant, env.CONFIRM_STATE_KEY);
-  const server = new McpServer({ name: "learn-mcp-step-16", version: "0.16.0" }, { requestState: { verify: confirmations.verify } });
+  const server = new McpServer({ name: "learn-mcp-step-16", version: "0.16.0" }, {
+    requestState: { verify: confirmations.verify },
+    // Step 16 (SECURITY.md R13): a tool call's arguments may hold at most this many
+    // array elements and object members in all. The largest real call
+    // (create_order with 50 lines) has under 200; long text such as a CSV is one string.
+    maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
+  });
 
   // Who am I, and who else is in my company (both from D1).
   registerGetCurrentUser(server, tenant);
