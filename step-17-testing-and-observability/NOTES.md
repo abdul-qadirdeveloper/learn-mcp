@@ -67,8 +67,11 @@ Manual pass in each client (`evals/manual-pass.md`):
 
 ## Reflection
 
-### What I learned:
+**What I learned:**
+I learned that an MCP server needs two different kinds of testing: normal code tests to make sure the backend works, and model evals to make sure AI clients like Claude and ChatGPT actually pick the right tool from my descriptions. I also learned how to use structured logs and traces to follow a request across services when something breaks, and how to lock down system boundaries with an automated architecture check so coding agents don't accidentally bypass tenant isolation or database rules.
 
-### What was hard, and how I got past it:
+**What was hard, and how I got past it:**
+The hardest part was catching subtle regressions where a tiny tweak to a tool description caused the model to pick the wrong tool, or where mocked tests passed locally but failed in the real Cloudflare runtime. I got past it by running tests directly inside the Workers runtime with Vitest, building a 30-prompt eval set to catch tool-selection drift early, and enforcing strict boundary checks in CI so bad imports get blocked automatically.
 
-### What I will learn next on my own:
+**What I will learn next on your own:**
+Next, I want to explore setting up custom OpenTelemetry exporters and automated LLM-as-a-judge grading pipelines so I can evaluate not just whether the right tool was called, but also the quality of the final response across different models.
