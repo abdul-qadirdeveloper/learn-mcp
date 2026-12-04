@@ -13,7 +13,8 @@
 # eval-staging       the step 17 automated eval against staging, through the
 #                    Claude API's MCP connector, as the staging eval account.
 #                    It blocks the release if a score drops below evals/gate.json.
-#                    Costs about $1 to $2 of API credit per merge.
+#                    Costs about $1 to $2 of API credit per merge. Optional:
+#                    skipped with a warning while the API key secret is not set.
 # deploy-production  deploys learn-mcp-step-18. Its GitHub environment,
 #                    "production", has you as a required reviewer, so the job
 #                    waits until you press "Approve and deploy".
@@ -154,9 +155,19 @@ jobs:
           cache: npm
           cache-dependency-path: step-18-deploy-and-test/package-lock.json
       - run: npm ci
+      # Optional (the owner's decision, 2026-12-04, while there is no API
+      # credit): without the secrets these steps are skipped with a warning
+      # instead of failing the release. The approval before production is then
+      # the only gate, so run TEST-PLAN.md on staging first. Add the secrets
+      # back to turn the gate on again.
+      - name: Eval gate is off (no ANTHROPIC_API_KEY or eval account secret)
+        if: env.ANTHROPIC_API_KEY == '' || env.EVAL_EMAIL == '' || env.EVAL_PASSWORD == ''
+        run: echo "::warning title=Eval gate skipped::ANTHROPIC_API_KEY, EVAL_EMAIL or EVAL_PASSWORD is not set, so the automated eval did not run. Run TEST-PLAN.md on staging before approving production."
       - name: Check the eval account and the tool list (no API cost)
+        if: env.EVAL_EMAIL != '' && env.EVAL_PASSWORD != ''
         run: npm run evals -- --list-tools
       - name: Automated eval, gated on evals/gate.json
+        if: env.ANTHROPIC_API_KEY != '' && env.EVAL_EMAIL != '' && env.EVAL_PASSWORD != ''
         run: npm run evals -- --gate
       - name: Keep the eval report
         if: always()

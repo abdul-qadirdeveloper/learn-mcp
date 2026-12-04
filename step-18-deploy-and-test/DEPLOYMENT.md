@@ -50,6 +50,8 @@ Upload with `npm run deploy:staging -- --secrets-file .dev.vars.staging` and `np
 
 CI secrets (GitHub repository settings, never in the repo): `CLOUDFLARE_API_TOKEN` (Workers deploy rights only), `CLOUDFLARE_ACCOUNT_ID`, and for the eval gate `ANTHROPIC_API_KEY`, `EVAL_EMAIL`, `EVAL_PASSWORD` (a staging-only eval account).
 
+**The eval gate is optional.** Since 2026-12-04 there is no Anthropic API credit, so `ANTHROPIC_API_KEY` is not set. Without it (or without the eval account secrets) the eval job skips its steps with a warning instead of failing, and the release still waits for the production approval. Until the key is back, that approval is the only gate: run TEST-PLAN.md on staging before approving. Add the secrets back to turn the gate on again.
+
 ## Custom domain
 
 A custom domain needs a domain whose DNS is on this Cloudflare account. Then it is one route:
