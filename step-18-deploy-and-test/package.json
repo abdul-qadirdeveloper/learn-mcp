@@ -14,7 +14,7 @@
     "auth:generate": "auth generate --config better-auth.schema.ts --output migrations/0001_better_auth.sql",
     "auth:migrate:local": "wrangler d1 migrations apply learn-mcp-step-14-auth --local",
     "auth:migrate:remote": "wrangler d1 migrations apply learn-mcp-step-14-auth --remote",
-    "auth:migrate:staging": "wrangler d1 migrations apply learn-mcp-staging-auth --remote --env staging",
+    "auth:migrate:staging": "wrangler d1 migrations apply learn-mcp-step-14-auth --remote --env staging",
     "db:migrate": "node scripts/migrate.mjs",
     "db:migrate:status": "node scripts/migrate.mjs --status",
     "db:migrate:production": "node scripts/migrate.mjs --production",

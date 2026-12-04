@@ -9,7 +9,7 @@ Step 18, prompt 5. The same server behaves differently in each AI app, so each a
 
 **How to mark a box.** `[x]` when the expected tool ran and the answer is right (and, where a widget is listed, the widget showed and worked). If it fails, write `FAIL` in the box and add a row under **Failures**. Start a **new chat** for each section, so earlier answers don't steer the model.
 
-**Two accounts.** Use your own account (Company A, admin) for everything, and a second account in another company (Company B) for section 7. On staging these are staging accounts: sign up again there, because staging has its own sign-in database.
+**Two accounts.** Use your own account (Company A, admin) for everything, and a second account in another company (Company B) for section 7. Staging shares production's sign-in database, so the same accounts work on both; staging's orders, reports and settings are on Neon's dev branch.
 
 Release: `________` (version id from `npx wrangler deployments list`) · Date: `________` · Environment: staging / production
 
@@ -88,7 +88,7 @@ Connect again as the Company B account (in one app is enough per row, but try ea
 | 7.2 | "Is report <Company A's id from 6.3> finished yet?" as Company B → not found (never Company A's report) | [ ] | [ ] | [ ] |
 | 7.3 | "What's our policy on returning opened items?" as Company B never quotes Company A's "Gift cards" document from 4.3 | [ ] | [ ] | [ ] |
 | 7.4 | As a **member** (not admin), "Invite x@example.com" is refused with a clear message | [ ] | [ ] | [ ] |
-| 7.5 | A staging account cannot sign in on production, and production shows no staging orders | [ ] | [ ] | [ ] |
+| 7.5 | An order created on staging does not appear on production (and the reverse) | [ ] | [ ] | [ ] |
 
 ## 8. Errors and edge cases
 

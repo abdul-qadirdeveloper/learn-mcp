@@ -296,11 +296,14 @@
       "d1_databases": [
         {
           "binding": "DB",
-          // Staging's own sign-in database, so staging accounts, companies and
-          // tokens never mix with production's. TODO: create it once a free D1
-          // slot exists (the account has 10 of 10), then put its id here.
-          "database_name": "learn-mcp-staging-auth",
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          // Shared with production (the owner's choice, 2026-12-04: the account
+          // has 10 of 10 D1 databases). So staging deploys with production's
+          // BETTER_AUTH_SECRET, which encrypts the signing key stored here.
+          // Accounts and companies are shared; tokens are not, because each
+          // token's audience is its own Worker's /mcp URL. Business data still
+          // stays apart: staging reads Neon's dev branch, production Production.
+          "database_name": "learn-mcp-step-14-auth",
+          "database_id": "6296efed-415c-44af-bf9a-5b9658c38283",
           "migrations_dir": "migrations"
         }
       ]
