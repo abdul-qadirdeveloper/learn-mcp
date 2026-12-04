@@ -75,4 +75,4 @@ If any of these is clearly worse: section 4, now. If it is unclear: hold the gra
 
 | Date | From version | To version | How I checked | Time it took |
 | --- | --- | --- | --- | --- |
-|  |  |  |  |  |
+| 2026-12-04 | 96bb29ae (practice release, same code) | 43cff9ce (0.18.0) | `wrangler deployments list` shows 43cff9ce at 100%; `/.well-known/oauth-protected-resource/mcp` answers 200 and `/mcp` answers 401 without a token | 6 seconds |
