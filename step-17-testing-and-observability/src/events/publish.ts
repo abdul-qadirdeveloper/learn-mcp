@@ -1,3 +1,4 @@
+import { withSpan } from "../observability/spans";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { isTenantEnvelope, tenantObjectName, type TenantContext, type TenantEnvelope } from "../tenant";
@@ -33,7 +34,9 @@ export type EventMessage = z.infer<typeof eventMessageSchema>;
 export async function publishEvents(envelope: TenantEnvelope, pending: readonly PendingEvent[], queue: Queue = env.EVENTS): Promise<void> {
   if (pending.length === 0) return;
   try {
-    await queue.sendBatch(pending.map((p) => ({ body: { v: 1, eventId: p.eventId, name: p.name, tenant: envelope } satisfies EventMessage })));
+    await withSpan("queue.send events", { "messaging.destination.name": EVENTS_QUEUE, "messaging.batch.message_count": pending.length, "stockroom.org_id": envelope.orgId }, () =>
+      queue.sendBatch(pending.map((p) => ({ body: { v: 1, eventId: p.eventId, name: p.name, tenant: envelope } satisfies EventMessage }))),
+    );
   } catch (error) {
     console.error(JSON.stringify({ event: "events_enqueue_failed", org_id: envelope.orgId, user_id: envelope.userId, request_id: envelope.requestId, count: pending.length, code: errorCode(error) }));
   }

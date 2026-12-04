@@ -1,3 +1,4 @@
+import { withSpan } from "../observability/spans";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { forTenant } from "../db/tenant";
 import { tenantEnvelope, type TenantContext } from "../tenant";
@@ -80,7 +81,7 @@ export async function startReport(
 
   try {
     // The run's instance id is the report id, so the status tools (and tasks/get) can find it.
-    await workflow.create({ id: reportId, params });
+    await withSpan("workflow.create sales-report", { "workflow.instance_id": reportId, "stockroom.org_id": tenant.orgId }, () => workflow.create({ id: reportId, params }));
   } catch (error) {
     // The run never started: say so in the report, so it doesn't sit at "running".
     await forTenant({ tenant, databaseUrl }, (db) =>

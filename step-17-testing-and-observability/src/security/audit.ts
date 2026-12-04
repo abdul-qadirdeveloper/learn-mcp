@@ -32,6 +32,8 @@ export type AuditEntry = {
   tool: string;
   outcome: AuditOutcome;
   durationMs?: number;
+  /** Step 17: why it didn't succeed, from a fixed vocabulary (a SQLSTATE, an error class, or the outcome). */
+  errorType?: string;
 };
 
 export function audit(entry: AuditEntry): void {
@@ -46,6 +48,7 @@ export function audit(entry: AuditEntry): void {
       tool: entry.tool.slice(0, 100),
       outcome: entry.outcome,
       ...(entry.durationMs === undefined ? {} : { duration_ms: entry.durationMs }),
+      ...(entry.errorType === undefined ? {} : { error_type: entry.errorType.slice(0, 60) }),
     }),
   );
 }

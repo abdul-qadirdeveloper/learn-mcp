@@ -1,8 +1,10 @@
+import { withSpan } from "../observability/spans";
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { batchRows, CSV_COLUMNS, CsvProblem, MAX_CSV_CHARS, MAX_ROWS, readOrderCsv, type CsvRow } from "../imports/csv";
+import { IMPORTS_QUEUE } from "../imports/consumer";
 import { IMPORT_MESSAGE_VERSION, ROWS_PER_MESSAGE, type ImportMessage } from "../imports/messages";
 import { createImport, finishIfComplete, recordFailedRows } from "../imports/store";
 import { confirmationInput, splitConfirmation, type Confirmations } from "../security/confirmations";
@@ -165,7 +167,11 @@ async function sendAll(queue: Queue, messages: readonly ImportMessage[]): Promis
   let bytes = 0;
   const flush = async () => {
     if (chunk.length === 0) return;
-    await queue.sendBatch(chunk.map((body) => ({ body, contentType: "json" as const })));
+    const batch = chunk;
+    // Step 17: a span per batch, with its size (the queue is not named in the auto span).
+    await withSpan("queue.send imports", { "messaging.destination.name": IMPORTS_QUEUE, "messaging.batch.message_count": batch.length }, () =>
+      queue.sendBatch(batch.map((body) => ({ body, contentType: "json" as const }))),
+    );
     sent += chunk.length;
     chunk = [];
     bytes = 0;

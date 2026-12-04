@@ -24,7 +24,7 @@ async function captureLogs(run: () => Promise<void>): Promise<string[]> {
   return lines;
 }
 
-type AuditLine = { event: "audit"; at: string; org_id: string | null; user_id: string | null; request_id: string | null; tool: string; outcome: string; duration_ms?: number };
+type AuditLine = { event: "audit"; at: string; org_id: string | null; user_id: string | null; request_id: string | null; tool: string; outcome: string; duration_ms?: number; error_type?: string };
 
 function auditLines(lines: string[]): AuditLine[] {
   return lines.flatMap((line) => {
@@ -101,6 +101,20 @@ describe("the audit log", () => {
       expect(JSON.stringify(line)).not.toContain(user.email);
       expect(JSON.stringify(line)).not.toContain(member.email);
     }
+  }, 60_000);
+
+  // Step 17 (OBSERVABILITY.md): the same line says what kind of failure, from
+  // a fixed vocabulary, and only when the call didn't succeed.
+  it("adds error_type to a line whose call failed, and nothing else", async () => {
+    const user = await signIn("Audit Errors");
+    const logs = await captureLogs(async () => {
+      const res = await callTool(user.token, "list_orders", { from: "2026-12-01", to: "2026-11-01" });
+      expect(res.result?.isError).toBe(true);
+    });
+    const line = auditLines(logs).find((l) => l.tool === "list_orders");
+    expect(line).toMatchObject({ outcome: "error", error_type: "tool_error" });
+    expect(Object.keys(line!).sort()).toEqual(["at", "duration_ms", "error_type", "event", "org_id", "outcome", "request_id", "tool", "user_id"]);
+    expect(JSON.stringify(line)).not.toContain("2026-12-01");
   }, 60_000);
 
   it("records a refused token with no user, and a missing scope as forbidden", async () => {

@@ -5,7 +5,17 @@
   "main": "src/index.ts",
   // No nodejs_compat flag: Node.js compatibility is on by default from 2026-08-04.
   "compatibility_date": "2026-12-04",
-  "observability": { "enabled": true },
+  // Step 17 (OBSERVABILITY.md): Workers Logs and traces, both on, both for every
+  // request (sampling rate 1). Logs hold the structured lines (event: "audit"
+  // for every tool call, "tool_error", ...); traces show each request's spans,
+  // ours included (src/observability/spans.ts). Free plan: 0.5 GB a day for
+  // logs and traces together, kept 7 days. If a real client's traffic gets
+  // near that, lower head_sampling_rate (0.1 keeps one request in ten).
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 1 }
+  },
   // Step 10: the skill files in skills/ are bundled as text, like the widget
   // .html files, so the Worker can serve them (src/skills/).
   "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],

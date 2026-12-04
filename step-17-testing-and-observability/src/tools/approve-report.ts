@@ -1,3 +1,4 @@
+import { withSpan } from "../observability/spans";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
@@ -66,7 +67,9 @@ export function registerApproveReport(server: McpServer, workflow: Env["SALES_RE
 
         const event: ApprovalEvent = { v: REPORT_PARAMS_VERSION, approver: tenantEnvelope(tenant) };
         try {
-          await (await workflow.get(report_id)).sendEvent({ type: APPROVAL_EVENT, payload: event });
+          await withSpan("workflow.sendEvent approval", { "workflow.instance_id": report_id, "stockroom.org_id": tenant.orgId }, async () =>
+            (await workflow.get(report_id)).sendEvent({ type: APPROVAL_EVENT, payload: event }),
+          );
         } catch (error) {
           console.error(JSON.stringify({ event: "report_approval_failed", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, report_id, code: error instanceof Error ? error.name : "unknown" }));
           return toolError(`The approval for report ${report_id} couldn't be delivered to its background run, so nothing was published. Try again in a minute; if it keeps failing, start a new report.`);

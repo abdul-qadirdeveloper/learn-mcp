@@ -1,5 +1,6 @@
 import type { Client } from "pg";
 import type { TenantContext } from "../tenant";
+import { withSpan } from "../observability/spans";
 import { inTransaction, withDb } from "./client";
 
 /**
@@ -36,14 +37,19 @@ export type TenantDatabase = {
  * that transaction, whatever the query says.
  */
 export function forTenant<T>(ctx: TenantDatabase, work: (db: Client) => Promise<T>, options: { readOnly?: boolean } = {}): Promise<T> {
-  return withDb(ctx.databaseUrl, (db) =>
-    inTransaction(
-      db,
-      async () => {
-        await db.query("select set_config('app.tenant_id', $1, true)", [ctx.tenant.orgId]);
-        return work(db);
-      },
-      { readOnly: options.readOnly ?? false },
+  // Step 17: one span per transaction (Hyperdrive and Neon are not traced by
+  // Cloudflare on their own), with the company id and whether it only reads.
+  const readOnly = options.readOnly ?? false;
+  return withSpan("db.transaction", { "db.system": "postgresql", "db.read_only": readOnly, "stockroom.org_id": ctx.tenant.orgId }, () =>
+    withDb(ctx.databaseUrl, (db) =>
+      inTransaction(
+        db,
+        async () => {
+          await db.query("select set_config('app.tenant_id', $1, true)", [ctx.tenant.orgId]);
+          return work(db);
+        },
+        { readOnly },
+      ),
     ),
   );
 }

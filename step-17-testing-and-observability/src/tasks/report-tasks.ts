@@ -1,3 +1,4 @@
+import { withSpan } from "../observability/spans";
 import { ProtocolError, ProtocolErrorCode, type CallToolResult, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { assertScope, SCOPE } from "../auth/scopes";
@@ -121,7 +122,9 @@ export function registerReportTasks(server: McpServer, workflow: Env["SALES_REPO
     };
     // Event first, then close the question: if sending fails, the question
     // stays open and the client can answer again.
-    await (await workflow.get(taskId)).sendEvent({ type: CONFIRM_EVENT, payload });
+    await withSpan("workflow.sendEvent confirm", { "workflow.instance_id": taskId, "stockroom.org_id": tenant.orgId }, async () =>
+      (await workflow.get(taskId)).sendEvent({ type: CONFIRM_EVENT, payload }),
+    );
     await forTenant({ tenant, databaseUrl }, (db) => closeConfirmation(db, tenant.orgId, taskId));
     console.log(JSON.stringify({ event: "report_answered", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, report_id: taskId, confirmed: payload.confirmed }));
     return {};
@@ -142,7 +145,7 @@ export function registerReportTasks(server: McpServer, workflow: Env["SALES_REPO
     const cancelled = await forTenant({ tenant, databaseUrl }, (db) => cancelReport(db, tenant.orgId, taskId, "Cancelled at your request before it was finished."));
     if (!cancelled) return {};
     try {
-      await (await workflow.get(taskId)).terminate();
+      await withSpan("workflow.terminate", { "workflow.instance_id": taskId, "stockroom.org_id": tenant.orgId }, async () => (await workflow.get(taskId)).terminate());
     } catch (error) {
       // The run had already ended (or Cloudflare forgot it): nothing left to stop.
       console.warn(JSON.stringify({ event: "report_terminate_failed", org_id: tenant.orgId, report_id: taskId, code: error instanceof Error ? error.name : "unknown" }));

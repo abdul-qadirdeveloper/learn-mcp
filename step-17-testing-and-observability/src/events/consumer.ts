@@ -1,3 +1,4 @@
+import { withSpan } from "../observability/spans";
 import { databaseUrlFor, placementOf } from "../db/router";
 import { forTenant } from "../db/tenant";
 import { resolveTenant } from "../tenant";
@@ -157,8 +158,10 @@ export async function sweepUnpublishedEvents(env: Env): Promise<number> {
         { readOnly: true },
       );
       if (rows.length === 0) continue;
-      await env.EVENTS.sendBatch(
-        rows.map((r) => ({ body: { v: 1, eventId: r.event_id, name: r.name, tenant: { orgId, userId: r.user_id, requestId: r.request_id } } satisfies EventMessage })),
+      await withSpan("queue.send events (sweep)", { "messaging.destination.name": EVENTS_QUEUE, "messaging.batch.message_count": rows.length, "stockroom.org_id": orgId }, () =>
+        env.EVENTS.sendBatch(
+          rows.map((r) => ({ body: { v: 1, eventId: r.event_id, name: r.name, tenant: { orgId, userId: r.user_id, requestId: r.request_id } } satisfies EventMessage })),
+        ),
       );
       queued += rows.length;
     } catch (error) {

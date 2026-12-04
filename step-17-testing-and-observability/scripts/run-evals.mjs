@@ -22,6 +22,9 @@
 // Optional: EVAL_MODEL (default claude-opus-5-5).
 //
 // Flags: --choice-only, --live-only, --only=P01,P05
+//   --list-tools  only sign in and list the tools (no API key, no cost): checks
+//                 the eval account and the server before a paid run, and is
+//                 what you need for the manual pass (evals/manual-pass.md).
 import Anthropic from "@anthropic-ai/sdk";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseEnv } from "node:util";
@@ -34,14 +37,15 @@ const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7).split("
 const SERVER = env("EVAL_SERVER_URL")?.replace(/\/+$/, "");
 const MODEL = env("EVAL_MODEL") ?? "claude-opus-5-5";
 const PROTOCOL_VERSION = "2026-07-28";
-for (const [name, value] of [["ANTHROPIC_API_KEY", env("ANTHROPIC_API_KEY")], ["EVAL_SERVER_URL", SERVER]]) {
+const LIST_ONLY = flags.has("--list-tools");
+for (const [name, value] of [["ANTHROPIC_API_KEY", LIST_ONLY ? "not needed" : env("ANTHROPIC_API_KEY")], ["EVAL_SERVER_URL", SERVER]]) {
   if (!value) fail(`${name} is missing. Add it to .dev.vars (see the top of scripts/run-evals.mjs).`);
 }
 if (SERVER.startsWith("http://localhost")) fail("The MCP connector calls the server from Anthropic's side, so EVAL_SERVER_URL must be a deployed server, not localhost.");
 
 const suite = JSON.parse(readFileSync("evals/prompts.json", "utf8"));
 const prompts = suite.prompts.filter((p) => !only || only.includes(p.id));
-const client = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
+const client = LIST_ONLY ? null : new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
 const SYSTEM = `You are Stockroom's sales assistant. Today is ${suite.today}. Use the tools to act for the signed-in user. If a request needs a tool, call it.`;
 
 function fail(message) {
@@ -193,6 +197,12 @@ const mark = (b) => (b ? "pass" : "FAIL");
 const token = await accessToken();
 const tools = await listTools(token);
 console.log(`${tools.length} tools from ${SERVER}; model ${MODEL}`);
+if (LIST_ONLY) {
+  for (const t of tools) console.log(`  ${t.name}${t.annotations?.readOnlyHint ? " (read-only)" : ""}`);
+  const missing = [...new Set(suite.prompts.map((p) => p.expect.tool))].filter((name) => !tools.some((t) => t.name === name));
+  if (missing.length) fail(`evals/prompts.json expects tools the server doesn't list: ${missing.join(", ")}`);
+  process.exit(0);
+}
 
 const choice = flags.has("--live-only") ? [] : await choiceOnly(tools);
 const liveRows = flags.has("--choice-only") ? [] : await live(token);

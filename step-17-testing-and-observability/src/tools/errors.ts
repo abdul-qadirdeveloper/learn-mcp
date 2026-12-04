@@ -1,8 +1,10 @@
+import { tracing } from "cloudflare:workers";
 import type { CallToolResult, InputRequiredResult } from "@modelcontextprotocol/server";
 import { missingScope, type StockroomScope } from "../auth/scopes";
 import { markUntrusted, UNTRUSTED_SOURCES } from "../security/untrusted";
 import { audit, tenantOf, type AuditOutcome } from "../security/audit";
 import { errorCode } from "../security/redact";
+import { withSpan } from "../observability/spans";
 import { userStateFor } from "../state";
 import { WRITE_LIMIT } from "../state/user-state";
 import type { TenantContext } from "../tenant";
@@ -31,19 +33,28 @@ export function withErrorHandling<Args, Ctx = unknown>(
   handler: (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult>,
   options: { writes?: boolean; scope?: StockroomScope; tenant?: TenantContext; checkWith?: string } = {},
 ): (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult> {
-  const run = runTool(toolName, handler, options);
   // Step 16 (SECURITY.md R9): one audit line per tool call, whatever happened
   // (src/security/audit.ts). Who comes from the request's tenant context, never
   // from the arguments, and the line holds no arguments or results.
+  // Step 17 (OBSERVABILITY.md): the same line is the structured tool-call log
+  // (tool, user, duration, outcome, and error_type when it didn't succeed), and
+  // the call runs inside a "tool <name>" span, so a trace shows every database,
+  // queue and Workflow call this tool made beneath it.
   return async (args, ctx) => {
+    const tenant = tenantOf(ctx) ?? options.tenant ?? null;
+    const failure: { code?: string } = {};
+    const run = runTool(toolName, handler, options, failure);
     const started = Date.now();
     let outcome: AuditOutcome = "failed";
     try {
-      const result = await run(args, ctx);
-      outcome = outcomeOf(result);
-      return result;
+      return await withSpan(`tool ${toolName}`, { "mcp.tool.name": toolName, "stockroom.org_id": tenant?.orgId, "stockroom.request_id": tenant?.requestId }, async () => {
+        const result = await run(args, ctx);
+        outcome = outcomeOf(result);
+        tracing.getActiveSpan()?.setAttribute("stockroom.outcome", outcome);
+        return result;
+      });
     } finally {
-      audit({ tenant: tenantOf(ctx) ?? options.tenant ?? null, tool: toolName, outcome, durationMs: Date.now() - started });
+      audit({ tenant, tool: toolName, outcome, durationMs: Date.now() - started, errorType: errorTypeOf(outcome, failure.code) });
     }
   };
 }
@@ -61,10 +72,22 @@ function outcomeOf(result: CallToolResult | InputRequiredResult): AuditOutcome {
   return "error";
 }
 
+/**
+ * Step 17: what kind of failure, for the log, from a fixed vocabulary (the
+ * outcome itself for a refusal, the SQLSTATE or error class for a crash).
+ * Undefined when the tool did its job.
+ */
+function errorTypeOf(outcome: AuditOutcome, code: string | undefined): string | undefined {
+  if (outcome === "ok" || outcome === "confirmation_needed" || outcome === "task") return undefined;
+  if (outcome === "failed") return code ?? "unknown";
+  return outcome === "error" ? "tool_error" : outcome;
+}
+
 function runTool<Args, Ctx>(
   toolName: string,
   handler: (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult>,
   options: { writes?: boolean; scope?: StockroomScope; tenant?: TenantContext; checkWith?: string },
+  failure: { code?: string },
 ): (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult> {
   return async (args, ctx) => {
     // Step 16: the token's scope, checked before anything else (src/auth/scopes.ts).
@@ -99,7 +122,8 @@ function runTool<Args, Ctx>(
       // so only its five-character SQLSTATE code is kept, e.g. 42501 for a
       // refused permission or 23505 for a duplicate key.
       const tenant = options.tenant ?? tenantOf(ctx);
-      console.error(JSON.stringify({ event: "tool_error", tool: toolName, org_id: tenant?.orgId, user_id: tenant?.userId, request_id: tenant?.requestId, outcome: "error", code: errorCode(error) }));
+      failure.code = errorCode(error);
+      console.error(JSON.stringify({ event: "tool_error", tool: toolName, org_id: tenant?.orgId, user_id: tenant?.userId, request_id: tenant?.requestId, outcome: "error", code: failure.code }));
       return toolError(
         options.writes
           ? // A write's transaction rolls back on any error, but if the failure hit
