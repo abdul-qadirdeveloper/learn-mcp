@@ -142,7 +142,7 @@ export function registerCompareDesigns(server: McpServer, databaseUrl: string, t
     {
       title: "Compare the spreadsheet with the normalized tables",
       description:
-        "Ask one question of both the original sales spreadsheet (one flat table, the sample data the company's tables were built from) and the normalized tables, and report where the answers differ and which anomaly caused it. Use this when the user asks why the old spreadsheet gave wrong or conflicting answers (for example a customer with two different cities, or a product with two prices), or why normalization matters. For ordinary sales questions use answer_business_question instead. It only reads.",
+        "For the database designer, not for sales questions. Ask one question of both the original sales spreadsheet (one flat table, the sample data the company's tables were built from) and the normalized tables, and report where the answers differ and which anomaly caused it. Use this when the user asks why the old spreadsheet gave wrong or conflicting answers (for example a customer with two different cities, or a product with two prices), or why normalization matters. For ordinary sales questions use answer_business_question instead. It only reads.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

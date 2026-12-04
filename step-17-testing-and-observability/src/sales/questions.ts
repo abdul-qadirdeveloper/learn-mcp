@@ -17,50 +17,9 @@ export type Question = {
 // Every query joins on BOTH org_id and the id, and filters on org_id = $1, so
 // it only ever sees one company's rows.
 export const QUESTIONS = {
-  monthly_revenue: {
-    summary: "Revenue and number of orders per month, for the 12 months up to the latest order.",
-    usesLimit: false,
-    sql: `
-      select to_char(date_trunc('month', o.order_date), 'YYYY-MM') as month,
-             count(distinct o.order_number)::int                  as orders,
-             round(sum(oi.quantity * oi.unit_price), 2)::float8   as revenue
-      from orders o
-      join order_items oi on oi.org_id = o.org_id and oi.order_number = o.order_number
-      where o.org_id = $1
-        and o.order_date > (select max(order_date) from orders where org_id = $1) - interval '12 months'
-      group by 1
-      order by 1`,
-  },
-  top_products: {
-    summary: "Best-selling products by revenue, with their category and units sold.",
-    usesLimit: true,
-    sql: `
-      select p.name as product, c.name as category,
-             sum(oi.quantity)::int                              as units,
-             round(sum(oi.quantity * oi.unit_price), 2)::float8 as revenue
-      from order_items oi
-      join products p   on p.org_id = oi.org_id and p.product_id = oi.product_id
-      join categories c on c.org_id = p.org_id  and c.category_id = p.category_id
-      where oi.org_id = $1
-      group by p.name, c.name
-      order by revenue desc, product
-      limit $2`,
-  },
-  top_customers: {
-    summary: "Customers who spent the most, with their city and number of orders.",
-    usesLimit: true,
-    sql: `
-      select cu.name as customer, cu.city,
-             count(distinct o.order_number)::int                as orders,
-             round(sum(oi.quantity * oi.unit_price), 2)::float8 as revenue
-      from customers cu
-      join orders o       on o.org_id = cu.org_id and o.customer_id = cu.customer_id
-      join order_items oi on oi.org_id = o.org_id and oi.order_number = o.order_number
-      where cu.org_id = $1
-      group by cu.name, cu.city
-      order by revenue desc, customer
-      limit $2`,
-  },
+  // Step 17: monthly revenue, top products and top customers were here too.
+  // They duplicated get_sales_summary (the same numbers, shown as a chart), so
+  // they moved there: one tool per answer (evals/tool-review.md, row 1).
   revenue_by_category: {
     summary: "Revenue and units sold per product category.",
     usesLimit: false,

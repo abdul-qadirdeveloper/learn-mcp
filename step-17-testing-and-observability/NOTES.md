@@ -10,7 +10,7 @@ Branch `claude/project-thread-vk8srl`, from main at 7001a62: prompt 1 (copy) b30
 
 Shared, as since 3 December 2026: Hyperdrive `learn-mcp-shared` and `learn-mcp-shared-enterprise` (Neon Production), D1 `learn-mcp-step-14-auth` with the shared `BETTER_AUTH_SECRET`, and step 15's `CONFIG` KV namespace. No new Neon branch, Hyperdrive config or D1 database.
 
-Its own: the Worker `learn-mcp-step-17`; the queues `learn-mcp-step-17-order-imports`, `-order-imports-dlq` and `-events` (created 4 December 2026); the Workflow `learn-mcp-step-17-sales-report`; its own production `CONFIRM_STATE_KEY` (in the git-ignored `.dev.vars.production`). Deployed on 4 December 2026 (version 956ea242) with `npm run deploy -- --secrets-file .dev.vars.production`.
+Its own: the Worker `learn-mcp-step-17`; the queues `learn-mcp-step-17-order-imports`, `-order-imports-dlq` and `-events` (created 4 December 2026); the Workflow `learn-mcp-step-17-sales-report`; its own production `CONFIRM_STATE_KEY` (in the git-ignored `.dev.vars.production`). Deployed on 4 December 2026 (version 956ea242, then f24989b3 after the tool review) with `npm run deploy -- --secrets-file .dev.vars.production`.
 
 Eval account: `stockroom-eval@example.com`, company `Wo9L7FGcffVLxJLvd6U0m3BxijMqDfo0` on Production, loaded with the demo data and policy set A. Its password is only in the git-ignored `.dev.vars`.
 
@@ -30,7 +30,8 @@ Eval account: `stockroom-eval@example.com`, company `Wo9L7FGcffVLxJLvd6U0m3BxijM
 
 - Local, against the Neon dev branch: 44 files, 355 tests pass.
 - CI rehearsed locally before pushing: the same steps against two pgvector containers in Docker, 44 files, 355 tests pass in about 80 seconds. Two things the rehearsal found and the workflow now handles: the owner must not be a superuser (a superuser passes every privilege check, so the RLS-gap test fails), and on Windows `localhost` was 10 times slower than `127.0.0.1`.
-- CI on GitHub: (add the result of the first run after you push, with a screenshot).
+- CI on GitHub, first run: failed at the typecheck. `wrangler types` built the `Env` type from my local `.dev.vars`, which CI doesn't have, so `BETTER_AUTH_SECRET` and `CONFIRM_STATE_KEY` were missing. My local rehearsal had missed this because its copy included `.dev.vars`. Fix: `wrangler.jsonc` now lists the secret names under `secrets.required`, so the types are the same everywhere.
+- CI on GitHub after the fix: (add the result, with a screenshot).
 
 ## The architecture check catching a driver import
 
@@ -45,11 +46,17 @@ It exited with status 1. After undoing the edit it passed again.
 
 ## Evals
 
-**No automated run: I have no Claude API credits.** As the step allows (and as in the Quratulain Zero-Cost AI Workflow), a complete manual pass replaces it: all 30 prompts in claude.ai (or Claude Desktop) and in ChatGPT, with first-pass and final results in `evals/manual-pass.md`. `npm run evals` is still written and works up to the paid call: `npm run evals -- --list-tools` signs in with the eval account and lists the 29 tools.
+**Automated run, 4 December 2026** (`npm run evals`, claude-opus-5-5, against the deployed step 17 server with the eval account, about $1.94):
+
+- Choice only: 28/30 right tool, 27/30 right tool and arguments. Live through the MCP connector: 11/11 read-only prompts right tool, ran without error.
+- Misses: P17 was a bug in my question set (it expected a comparison that doesn't exist; fixed, now passes). P13 chose `view_draft` before `submit_draft`, as its description asks (now accepted; passes). P18 checks the role with `get_current_user` before changing the playbook: a description change is proposed in `evals/tool-review.md`, row 7.
+- Results: `evals/results/2026-12-04-automated-run1.md` and `-run2-rerun.md`. After the tool review (all seven rows accepted, deployed as version f24989b3), run 3 scored 29/30 choice-only and 11/11 live (`-run3-after-changes.md`). P18 is still open: the model now reads `get_company_settings` before changing the playbook (see `evals/tool-review.md`). The three runs together cost about $4.
+
+Manual pass in each client (`evals/manual-pass.md`):
 
 - First pass: claude.ai __/30, ChatGPT __/30.
 - Final, after description changes: claude.ai __/30, ChatGPT __/30.
-- Tool set changes decided (see `evals/tool-review.md`):
+- Tool set changes decided (see `evals/tool-review.md`): all seven proposals accepted on 4 December 2026. Row 1 removed three duplicate questions from `answer_business_question`; rows 2, 3, 5 and 7 changed descriptions.
 
 ## Manual check in Claude and ChatGPT
 

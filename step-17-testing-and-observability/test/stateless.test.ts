@@ -28,7 +28,7 @@ describe("stateless /mcp", () => {
     };
 
     // The model can only pick a named question, never send its own SQL.
-    expect(errorText(await callTool(token, "answer_business_question", { question: "select * from orders" }))).toContain("monthly_revenue");
+    expect(errorText(await callTool(token, "answer_business_question", { question: "select * from orders" }))).toContain("largest_orders");
     expect(errorText(await callTool(token, "answer_business_question", { question: "top_products", limit: 500 }))).toContain("at most 25");
     expect(errorText(await callTool(token, "describe_schema", { table: "staging.flat_sales" }))).toContain("order_items");
     expect(errorText(await callTool(token, "compare_designs", { comparison: "everything" }))).toContain("customer_cities");

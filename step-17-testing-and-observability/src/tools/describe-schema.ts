@@ -72,7 +72,7 @@ export function registerDescribeSchema(server: McpServer, databaseUrl: string, t
     {
       title: "Describe the sales database",
       description:
-        "Describe the signed-in company's sales database: its five tables (customers, categories, products, orders, order_items), each table's columns, primary key, foreign keys, unique keys and checks, and how many rows the company has in each. Use this when the user asks how the data is organized, what a table or column means, or how tables relate, or before explaining an answer from answer_business_question. It only reads.",
+        "For the database designer, not for sales questions. Describe the signed-in company's sales database: its five tables (customers, categories, products, orders, order_items), each table's columns, primary key, foreign keys, unique keys and checks, and how many rows the company has in each. Use this when the user asks how the data is organized, what a table or column means, or how tables relate, or before explaining an answer from answer_business_question. It only reads.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

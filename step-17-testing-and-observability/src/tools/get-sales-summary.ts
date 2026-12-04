@@ -41,9 +41,9 @@ const outputSchema = z.object({
 });
 
 /**
- * One query shape for all three groupings, built from the same joins and sums
- * as answer_business_question's monthly_revenue, top_products and
- * top_customers, plus the date range. Only these fixed snippets are ever
+ * One query shape for all three groupings (month, product, customer), with
+ * the date range. Since step 17 this is the only tool for revenue by month and
+ * top products or customers (answer_business_question no longer has them). Only these fixed snippets are ever
  * placed in the SQL text; values travel separately as $1..$4.
  *   label:  what a group is (month, product or customer name)
  *   detail: a little context (the product's category, the customer's city)

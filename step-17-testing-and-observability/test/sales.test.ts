@@ -48,13 +48,12 @@ describe.skipIf(!url)("sales tools", () => {
   });
 
   it("answer_business_question answers from the caller's company only", async () => {
-    const monthly = await callTool(seeded.token, "answer_business_question", { question: "monthly_revenue" });
-    const months = monthly.result?.structuredContent?.rows as { month: string; revenue: number }[];
-    expect(months).toHaveLength(12);
-    expect(months[0]!.month).toBe("2025-12");
+    const largest = await callTool(seeded.token, "answer_business_question", { question: "largest_orders", limit: 3 });
+    expect(largest.result?.structuredContent?.rows).toHaveLength(3);
 
-    const top = await callTool(seeded.token, "answer_business_question", { question: "top_products", limit: 3 });
-    expect(top.result?.structuredContent?.rows).toHaveLength(3);
+    // Step 17: the questions get_sales_summary answers are gone from this tool.
+    const removed = await callTool(seeded.token, "answer_business_question", { question: "top_products" });
+    expect(removed.result?.isError).toBe(true);
 
     const prices = await callTool(seeded.token, "answer_business_question", { question: "price_changes" });
     expect(prices.result?.structuredContent?.rows).toEqual([
@@ -62,7 +61,7 @@ describe.skipIf(!url)("sales tools", () => {
     ]);
 
     // A company with no sales sees nothing: not the demo's rows, not the seeded company's.
-    const none = await callTool(empty.token, "answer_business_question", { question: "top_customers" });
+    const none = await callTool(empty.token, "answer_business_question", { question: "largest_orders" });
     expect(none.result?.structuredContent?.rows).toEqual([]);
   });
 

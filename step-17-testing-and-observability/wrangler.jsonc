@@ -36,6 +36,11 @@
     // "test", a deterministic stand-in that needs no network (src/retrieval/).
     "EMBEDDINGS": "bge-m3"
   },
+  // Step 17: the secret NAMES the Worker needs (never their values). `wrangler
+  // types` builds the Env type from this list instead of reading .dev.vars, so
+  // CI, which has no .dev.vars, gets the same types as your machine, and local
+  // eval-only values (ANTHROPIC_API_KEY, EVAL_*) stay out of Env.
+  "secrets": { "required": ["BETTER_AUTH_SECRET", "CONFIRM_STATE_KEY"] },
   // Step 8: Workers AI, for bge-m3 embeddings (@cf/baai/bge-m3, 1,024 numbers per
   // text). The binding needs no key: the Worker's own account pays, within a
   // daily free allowance (see NOTES.md for the cost). It always runs on

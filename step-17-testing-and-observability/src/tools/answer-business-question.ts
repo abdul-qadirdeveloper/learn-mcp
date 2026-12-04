@@ -17,7 +17,7 @@ const inputSchema = z.object({
     .min(1, "limit must be at least 1.")
     .max(25, "limit can be at most 25.")
     .default(10)
-    .describe("For questions that list things (top_products, largest_orders and so on): how many rows, 1 to 25. Defaults to 10. Ignored by the others."),
+    .describe("For questions that list things (largest_orders, revenue_by_city and so on): how many rows, 1 to 25. Defaults to 10. Ignored by the others."),
 });
 
 const outputSchema = z.object({
@@ -32,7 +32,7 @@ export function registerAnswerBusinessQuestion(server: McpServer, databaseUrl: s
     {
       title: "Answer a sales question",
       description:
-        "Answer one of ten fixed questions about the signed-in company's sales (revenue by month, top products and customers, revenue by category or city, average order value, customer order history, products never sold, price changes, largest orders) from its sales database, as a small text table. Use this for those specific questions. To SHOW revenue over time or a ranking of products or customers as a chart, use get_sales_summary instead; to SHOW or browse orders as a table, use list_orders. Pick the closest question; if none fits, say which questions you can answer rather than guessing. Amounts are in US dollars. It only reads data, and only this company's.",
+        "Answer one of seven fixed questions about the signed-in company's sales (revenue by category or city, average order value, a customer's order history, products never sold, price changes, largest orders) from its sales database, as a small text table. Use this for those specific questions. For totals, trends and rankings (revenue by month, top products, top customers) use get_sales_summary, which shows them as a chart; to SHOW or browse orders as a table, use list_orders. Pick the closest question; if none fits, say which questions you can answer rather than guessing. Amounts are in US dollars. It only reads data, and only this company's.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

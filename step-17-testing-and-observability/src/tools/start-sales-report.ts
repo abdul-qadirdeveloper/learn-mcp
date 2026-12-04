@@ -60,7 +60,7 @@ export function registerStartSalesReport(server: McpServer, workflow: Env["SALES
       title: "Start a sales report",
       description:
         "Start building a sales report in the background for the user's company: revenue, orders and units by month, plus the top products and customers, for one year. " +
-        "Use it when the user asks for a yearly, annual or 12-month sales report. For a quick look at sales, use get_sales_summary instead, which answers at once. " +
+        "Prefer generate_sales_report, which runs the same report as a task the client follows for you; use this one only if the client can't run tasks, or the user wants a report_id to check later. For a quick look at sales, use get_sales_summary instead, which answers at once. " +
         "It answers within seconds with a report_id while the report is built, usually within a minute. Then call get_report_status with that report_id to follow it and, when it is ready, to read its summary. " +
         "A finished report waits for a company admin to approve it before it is published. " +
         "Each user can build one report at a time: if one is still being built, this says so and gives its report_id. Never call this again just because a report seems slow; check get_report_status instead.",

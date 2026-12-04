@@ -16,7 +16,7 @@ export function registerUpdateCompanyPlaybook(server: McpServer, databaseUrl: st
     {
       title: "Update the company playbook (admins only)",
       description:
-        "Change the signed-in company's sales playbook, which its company-playbook skill shows: the monthly revenue target, the product terms (one line, up to 600 characters) and up to 5 sign-off steps for large orders (one line each, up to 200 characters). Give only the fields to change; signoff_steps replaces the whole list. Only company admins may use this; for members it returns a permission error. Every save makes a new version of the company-playbook skill.",
+        "Change the signed-in company's sales playbook, which its company-playbook skill shows: the monthly revenue target, the product terms (one line, up to 600 characters) and up to 5 sign-off steps for large orders (one line each, up to 200 characters). Give only the fields to change; signoff_steps replaces the whole list. Only company admins may use this. Call it directly: it checks the role itself and returns a clear permission error for members, so there is no need to check the role (get_current_user) first. Every save makes a new version of the company-playbook skill.",
       inputSchema: playbookInput,
       outputSchema: playbookSchema,
       // Not destructive (the old values can be typed again). Not idempotent:
