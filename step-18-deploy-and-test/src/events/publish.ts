@@ -15,6 +15,9 @@ import { errorCode } from "../security/redact";
  * always reads the committed truth, and a queue message never carries data.
  */
 export const EVENTS_QUEUE = "learn-mcp-step-18-events";
+// Step 18: staging's events queue is learn-mcp-step-18-staging-events, so the
+// Worker's queue() handler matches the ending, which both environments share.
+export const isEventsQueue = (queue: string): boolean => queue.endsWith("-events");
 
 export const eventMessageSchema = z.object({
   v: z.literal(1),

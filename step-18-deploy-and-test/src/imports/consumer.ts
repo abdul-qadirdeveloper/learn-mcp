@@ -36,8 +36,12 @@ import type { CsvRow } from "./csv";
  * whose consumer (below) marks its rows failed, so the import still finishes.
  */
 
+// The production names. Step 18: staging's queues carry an environment prefix
+// (learn-mcp-step-18-staging-order-imports), so the consumer tells them apart
+// by the ending, which every environment shares, never by the full name.
 export const IMPORTS_QUEUE = "learn-mcp-step-18-order-imports";
 export const DEAD_LETTER_QUEUE = "learn-mcp-step-18-order-imports-dlq";
+export const isDeadLetterQueue = (queue: string): boolean => queue.endsWith("-order-imports-dlq");
 
 /** Only admins may import orders in bulk (the same rule as bulk_import_orders). */
 const IMPORT_ROLE = "admin";
@@ -45,7 +49,7 @@ const MAX_ORDER_NUMBER = 99_999;
 const MAX_QUANTITY = 10_000;
 
 export async function handleImportBatch(batch: MessageBatch<unknown>, env: Env): Promise<void> {
-  const deadLetters = batch.queue === DEAD_LETTER_QUEUE;
+  const deadLetters = isDeadLetterQueue(batch.queue);
   // One message at a time: each opens one short transaction, so a batch of 10
   // never holds 10 database connections at once.
   for (const message of batch.messages) {

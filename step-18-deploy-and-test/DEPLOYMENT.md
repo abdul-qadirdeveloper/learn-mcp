@@ -7,7 +7,7 @@ Step 18, prompt 2. The production setup for Stockroom's sales server: three envi
 | | dev | staging | production |
 | --- | --- | --- | --- |
 | Runs where | your laptop (`npm run dev`) and the tests | Cloudflare, Worker `learn-mcp-step-18-staging` | Cloudflare, Worker `learn-mcp-step-18` |
-| Wrangler | top level config, `wrangler dev` | `--env staging` | `--env production` |
+| Wrangler | top level, run by `npm run dev` | `env.staging` (`npm run deploy:staging`) | top level (`npm run deploy:production`) |
 | URL | `http://localhost:8787` | `https://learn-mcp-step-18-staging.aqma.workers.dev` | `https://learn-mcp-step-18.aqma.workers.dev` (a custom domain later, see below) |
 | Who uses it | you | you, CI and the eval account | Stockroom's customers |
 | Deployed by | nobody | CI, on every merge to `main` | CI, after a manual approval |
@@ -46,19 +46,19 @@ Never in `wrangler.jsonc` and never committed. `secrets.required` lists the name
 | `BETTER_AUTH_SECRET` | local random | its own random value (it encrypts the staging D1's signing key) | step 14's shared value (it encrypts `learn-mcp-step-14-auth`'s key) |
 | `CONFIRM_STATE_KEY` | local random | its own random value | its own random value |
 
-Upload with `npm run deploy:staging -- --secrets-file .dev.vars.staging` (and the production twin). A secrets file holds only these two keys: `--secrets-file` uploads every key in it, and a secret overrides a var of the same name.
+Upload with `npm run deploy:staging -- --secrets-file .dev.vars.staging` and `npm run deploy:production -- --secrets-file .dev.vars.production`. `npm run deploy` is staging, so a habit from earlier steps never releases to customers by accident. `npm run deploy:check` dry-runs both builds and lists each one's bindings, so you can see staging points at none of production's resources. A secrets file holds only these two keys: `--secrets-file` uploads every key in it, and a secret overrides a var of the same name.
 
 CI secrets (GitHub repository settings, never in the repo): `CLOUDFLARE_API_TOKEN` (Workers deploy rights only), `CLOUDFLARE_ACCOUNT_ID`, and for the eval gate `ANTHROPIC_API_KEY`, `EVAL_EMAIL`, `EVAL_PASSWORD` (a staging-only eval account).
 
 ## Custom domain
 
-A custom domain needs a domain whose DNS is on this Cloudflare account. Then it is one route in `env.production`:
+A custom domain needs a domain whose DNS is on this Cloudflare account. Then it is one route:
 
 ```jsonc
 "routes": [{ "pattern": "mcp.example.com", "custom_domain": true }]
 ```
 
-plus `BETTER_AUTH_URL` changed to `https://mcp.example.com`. Changing the URL changes the token audience (`<origin>/mcp`), so every client must reconnect once. Until there is a domain, production stays on `workers.dev`.
+in the top level (production), plus `BETTER_AUTH_URL` changed to `https://mcp.example.com`. Changing the URL changes the token audience (`<origin>/mcp`), so every client must reconnect once. Until there is a domain, production stays on `workers.dev`.
 
 ## How a change reaches production
 

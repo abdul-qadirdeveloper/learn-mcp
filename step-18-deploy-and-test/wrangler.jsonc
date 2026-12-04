@@ -208,5 +208,102 @@
       // Numbered .sql files, applied in order by: npx wrangler d1 migrations apply
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+
+  // ---------------------------------------------------------------------------
+  // Step 18: environments (DEPLOYMENT.md).
+  //   * production = everything above, the top level: `npm run deploy:production`.
+  //   * dev        = the top level again, run locally by `npm run dev` and the
+  //                  tests, with local D1, KV, queues and Durable Objects, and
+  //                  Neon's shared dev branch from .env.
+  //   * staging    = the block below: `npm run deploy:staging`, a separate
+  //                  Worker (learn-mcp-step-18-staging) on Neon's shared dev
+  //                  branch, with its own D1, KV, queues and Workflow.
+  // Wrangler copies only some keys (compatibility_date, main, rules,
+  // observability, triggers, migrations, workers_dev) into an environment.
+  // Every binding and every var must be written out again here: a missing one
+  // fails the deploy instead of quietly pointing staging at production data.
+  // ---------------------------------------------------------------------------
+  "env": {
+    "staging": {
+      "vars": {
+        "BETTER_AUTH_URL": "https://learn-mcp-step-18-staging.aqma.workers.dev",
+        "EMBEDDINGS": "bge-m3"
+      },
+      // Staging's own values, from .dev.vars.staging (never committed).
+      "secrets": { "required": ["BETTER_AUTH_SECRET", "CONFIRM_STATE_KEY"] },
+      "ai": { "binding": "AI", "remote": true },
+      "hyperdrive": [
+        // Shared by every step's staging (created 2026-12-04): Neon's dev branch
+        // as stockroom_app, caching off, never the Production branch.
+        { "binding": "HYPERDRIVE", "id": "fbd5cf2d1ac0494aa59b333dcd0f5393" },
+        { "binding": "HYPERDRIVE_ENTERPRISE", "id": "3cd84c8a5ead4b76892ad66a2e13ee13" }
+      ],
+      "kv_namespaces": [
+        // learn-mcp-staging-config: no cached company settings shared with production.
+        { "binding": "CONFIG", "id": "6913a1dca46e4c89aa4bf70d815e0ef0" }
+      ],
+      // The same classes; this Worker gets its own objects, so staging drafts,
+      // rate limits and webhook subscriptions never mix with production's.
+      "durable_objects": {
+        "bindings": [
+          { "name": "USER_STATE", "class_name": "UserState" },
+          { "name": "COMPANY_EVENTS", "class_name": "CompanyEvents" }
+        ]
+      },
+      "workflows": [
+        {
+          "name": "learn-mcp-step-18-staging-sales-report",
+          "binding": "SALES_REPORTS",
+          "class_name": "SalesReportWorkflow"
+        }
+      ],
+      // The consumer and the events handler match queues by their ending
+      // (-order-imports-dlq, -events), so these prefixed names route correctly.
+      "queues": {
+        "producers": [
+          { "binding": "ORDER_IMPORTS", "queue": "learn-mcp-step-18-staging-order-imports" },
+          { "binding": "EVENTS", "queue": "learn-mcp-step-18-staging-events" }
+        ],
+        "consumers": [
+          {
+            "queue": "learn-mcp-step-18-staging-order-imports",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "retry_delay": 30,
+            "dead_letter_queue": "learn-mcp-step-18-staging-order-imports-dlq",
+            "max_concurrency": 5
+          },
+          {
+            "queue": "learn-mcp-step-18-staging-order-imports-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 5,
+            "max_retries": 5,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "learn-mcp-step-18-staging-events",
+            "max_batch_size": 10,
+            "max_batch_timeout": 2,
+            "max_retries": 5,
+            "retry_delay": 30,
+            "max_concurrency": 5
+          }
+        ]
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          // Staging's own sign-in database, so staging accounts, companies and
+          // tokens never mix with production's. TODO: create it once a free D1
+          // slot exists (the account has 10 of 10), then put its id here.
+          "database_name": "learn-mcp-staging-auth",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
 }

@@ -10,7 +10,7 @@ import { placementOf, TenantDatabaseUnavailable } from "./db/router";
 import { createServer } from "./server";
 import { handleImportBatch } from "./imports/consumer";
 import { handleEventBatch, sweepUnpublishedEvents } from "./events/consumer";
-import { EVENTS_QUEUE } from "./events/publish";
+import { isEventsQueue } from "./events/publish";
 import { audit } from "./security/audit";
 import { userStateFor } from "./state";
 import { REQUEST_LIMIT } from "./state/user-state";
@@ -82,7 +82,7 @@ export default {
   async queue(batch, env) {
     // Step 15: the same handler also consumes the events queue. batch.queue
     // says which queue a batch came from.
-    if (batch.queue === EVENTS_QUEUE) return handleEventBatch(batch, env);
+    if (isEventsQueue(batch.queue)) return handleEventBatch(batch, env);
     await handleImportBatch(batch, env);
   },
 
