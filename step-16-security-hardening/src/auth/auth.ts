@@ -5,6 +5,7 @@ import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { jwt, organization } from "better-auth/plugins";
 import { fetchClientMetadataResource } from "./client-metadata-fetch";
+import { STOCKROOM_SCOPES } from "./scopes";
 
 /**
  * Better Auth is this server's OAuth authorization server: it signs people in,
@@ -24,6 +25,9 @@ export const MCP_RESOURCE = `${ORIGIN}/mcp`;
 // Where Better Auth's own endpoints live. The issuer (the `iss` in every token) is ORIGIN + BASE_PATH.
 export const AUTH_BASE_PATH = "/api/auth";
 export const AUTH_ISSUER = `${ORIGIN}${AUTH_BASE_PATH}`;
+// Step 16: what tools see in authInfo.token instead of the user's access token
+// (src/index.ts), so no code path can pass the real token on to another service.
+export const TOKEN_WITHHELD = "[withheld: tokens are never passed on]";
 
 // Pages served by this Worker (see pages.ts). Better Auth sends the browser to them during sign-in.
 export const SIGN_IN_PAGE = "/sign-in";
@@ -135,6 +139,12 @@ function createAuth() {
         // Access tokens last 1 hour (the default); apps renew them with a refresh
         // token (the `offline_access` scope), which lasts 30 days.
         accessTokenExpiresIn: 60 * 60,
+
+        // Step 16: the scopes an app may ask for. The four standard ones, plus
+        // ours (src/auth/scopes.ts). Better Auth publishes ours as
+        // `scopes_supported` in /.well-known/oauth-protected-resource; the
+        // standard ones belong to the authorization server and stay out of it.
+        scopes: ["openid", "profile", "email", "offline_access", ...STOCKROOM_SCOPES],
       }),
 
       // Client ID Metadata Documents (CIMD), the registration method the
@@ -142,6 +152,15 @@ function createAuth() {
       cimd({
         fetchClientMetadataResource,
         metadataProfile: "mcp-2026-07-28",
+        // Step 16: re-read the app's metadata document on every sign-in, never
+        // from a cache. Why: Claude's and ChatGPT's client records live in the
+        // sign-in database every step shares, and each time a step re-reads the
+        // document it stores the scopes THAT step allows. Older steps would put
+        // back a list without stockroom:*, and this step's sign-in would then
+        // fail with invalid_scope. Re-reading first writes our list back just
+        // before Better Auth checks it. (Older steps keep working: our list
+        // contains theirs.) The cost is one small HTTPS fetch per sign-in step.
+        metadataRevalidationInterval: 0,
         // So we can see in the logs which apps use CIMD.
         onClientCreated: ({ client }) => {
           console.log(JSON.stringify({ event: "oauth_client_registered", via: "cimd", clientId: client.clientId }));

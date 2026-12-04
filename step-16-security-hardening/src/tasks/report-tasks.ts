@@ -1,5 +1,6 @@
 import { ProtocolError, ProtocolErrorCode, type CallToolResult, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { assertScope, SCOPE } from "../auth/scopes";
 import { forTenant } from "../db/tenant";
 import type { SalesReport } from "../reports/aggregate";
 import { CONFIRM_EVENT, REPORT_PARAMS_VERSION, type ConfirmEvent } from "../reports/params";
@@ -94,6 +95,8 @@ export function registerReportTasks(server: McpServer, workflow: Env["SALES_REPO
    * ignored, as the spec asks.
    */
   server.server.setRequestHandler("tasks/update", { params: updateTaskParams }, async ({ taskId }, ctx) => {
+    // Step 16: answering a task's question changes what it does, so it needs write.
+    assertScope(ctx, SCOPE.write, "tasks/update");
     const row = await loadRow(databaseUrl, tenant, taskId);
     if (!row) throw taskNotFound();
     const open = row.status === "running" && row.stage === "awaiting_confirmation" ? row.input_request : null;
@@ -131,7 +134,8 @@ export function registerReportTasks(server: McpServer, workflow: Env["SALES_REPO
    * change (every write is "where status = 'running'"). A report that finished
    * meanwhile is a completed task and stays one; cancelling it does nothing.
    */
-  server.server.setRequestHandler("tasks/cancel", { params: cancelTaskParams }, async ({ taskId }) => {
+  server.server.setRequestHandler("tasks/cancel", { params: cancelTaskParams }, async ({ taskId }, ctx) => {
+    assertScope(ctx, SCOPE.write, "tasks/cancel"); // Step 16: cancelling is a change.
     const row = await loadRow(databaseUrl, tenant, taskId);
     if (!row) throw taskNotFound();
     if (row.status !== "running") return {};

@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { needs, SCOPE } from "../auth/scopes";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import { WIDGETS } from "../widgets";
@@ -50,7 +51,9 @@ export const checkWithStatusTool = (reportId: string | null) =>
 export function registerStartSalesReport(server: McpServer, workflow: Env["SALES_REPORTS"], databaseUrl: string, tenant: TenantContext): void {
   // Step 14, prompt 5: the fallback shows the same TaskStatus widget, so a
   // client without Tasks support (ChatGPT) still gets live progress.
-  registerAppTool(
+  // Step 16: the token must carry stockroom:write (src/auth/scopes.ts); HTTP 403 otherwise.
+  // registerAppTool's config has no scopeChallenge, so it is set on the registered tool.
+  const tool = registerAppTool(
     server,
     "start_sales_report",
     {
@@ -76,9 +79,10 @@ export function registerStartSalesReport(server: McpServer, workflow: Env["SALES
         if (!started.ok) return started.error;
         return startedResult(started.reportId, started.period);
       },
-      { writes: true, tenant, checkWith: "get_report_status (with no report_id, to list your recent reports)" },
+      { writes: true, scope: SCOPE.write, tenant, checkWith: "get_report_status (with no report_id, to list your recent reports)" },
     ),
   );
+  tool.update({ scopeChallenge: needs(SCOPE.write) });
 }
 
 /** The plain (not task) answer to a started report: its id, and how to follow it. */

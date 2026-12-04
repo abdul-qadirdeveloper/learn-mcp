@@ -19,8 +19,9 @@ import { defaultDeps, sendWebhook, type WebhookDeps } from "./webhook";
  *      are this company's only: the object is named from the envelope's
  *      company, and the outbox read above proved the event is that company's.
  *   3. For each subscriber, AUTHORITY AT RUN TIME: re-check, right now in the
- *      auth database, that the subscriber is still a member of the company. If
- *      not, their subscriptions end and nothing is sent to them.
+ *      auth database, that the subscriber is still an admin of the company
+ *      (step 16: only admins may subscribe). If not, their subscriptions end
+ *      and nothing is sent to them.
  *   4. Skip a subscriber that already got this event (the duplicate check),
  *      then send it, signed, with webhook-id = msg_<eventId> on every try.
  *   5. If any send failed in a way that may pass later, retry the whole message
@@ -77,18 +78,22 @@ export async function deliverEvent(body: unknown, env: Env, deps: WebhookDeps = 
   const subscribers = await hub.subscribersFor(event.name);
 
   let retry = false;
-  const stillMember = new Map<string, boolean>();
+  const stillAllowed = new Map<string, boolean>();
   for (const sub of subscribers) {
-    // 3. Authority at run time: is the subscriber still in this company?
-    if (!stillMember.has(sub.userId)) {
+    // 3. Authority at run time: is the subscriber still an admin of this
+    // company? (Step 16: only admins may send events to a webhook, so a
+    // demotion ends their subscriptions just as a removal does.)
+    if (!stillAllowed.has(sub.userId)) {
       const tenant = await resolveTenant(env.DB, { orgId, userId: sub.userId }, requestId, (id) => placementOf(env, id));
-      stillMember.set(sub.userId, tenant !== null);
-      if (!tenant) {
+      const allowed = tenant !== null && tenant.role === "admin";
+      stillAllowed.set(sub.userId, allowed);
+      if (!allowed) {
         const removed = await hub.removeUser(sub.userId);
-        console.warn(JSON.stringify({ event: "event_subscriptions_ended", reason: "no longer a member", user_id: sub.userId, removed, ...ids }));
+        const reason = tenant === null ? "no longer a member" : "no longer an admin";
+        console.warn(JSON.stringify({ event: "event_subscriptions_ended", reason, user_id: sub.userId, removed, ...ids }));
       }
     }
-    if (!stillMember.get(sub.userId)) continue;
+    if (!stillAllowed.get(sub.userId)) continue;
 
     // 4. Already delivered? Then this is a repeat: skip it.
     if (await hub.wasDelivered(sub.id, event.eventId)) continue;

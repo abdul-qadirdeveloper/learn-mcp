@@ -2,7 +2,8 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } from "@better-auth/oauth-provider";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
-import { AUTH_BASE_PATH, AUTH_ISSUER, MCP_RESOURCE, getAuth } from "./auth/auth";
+import { AUTH_BASE_PATH, AUTH_ISSUER, MCP_RESOURCE, TOKEN_WITHHELD, getAuth } from "./auth/auth";
+import { CONNECT_SCOPES, SCOPE } from "./auth/scopes";
 import { resolveTenant, tenantFromAuthInfo } from "./tenant";
 import { renderAuthPage } from "./auth/pages";
 import { placementOf, TenantDatabaseUnavailable } from "./db/router";
@@ -90,16 +91,29 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 /**
- * Every /mcp request needs a valid access token. requireMcpAuth checks its
- * signature (against our own keys), issuer, expiry and audience (it must have
- * been issued for exactly our /mcp URL). Without a valid token it answers
- * 401 with a WWW-Authenticate header pointing at our protected-resource
- * metadata, which is how Claude and ChatGPT discover where to sign in.
+ * Every /mcp request needs a valid access token. requireMcpAuth checks:
+ *   - its signature, against this server's own keys (JWKS in D1),
+ *   - its issuer (`iss`): exactly AUTH_ISSUER, this Worker's /api/auth,
+ *   - its audience (`aud`): exactly MCP_RESOURCE, this Worker's /mcp. Every
+ *     step shares one sign-in database and so one set of signing keys, so a
+ *     token Better Auth issued for learn-mcp-step-15 is correctly signed, and
+ *     it is the audience and issuer checks that refuse it here,
+ *   - its expiry (`exp`), and that it names the app it was issued to (`azp`).
+ * Any failure is 401 with a WWW-Authenticate header pointing at our
+ * protected-resource metadata, which is how Claude and ChatGPT discover where
+ * to sign in again. A valid token for someone who may not use the company
+ * is 403 (serveMcpFor). test/security/tokens.test.ts proves each case.
  */
 function protectedMcp(request: Request, env: Env): Promise<Response> {
   return requireMcpAuth(getAuth(), (req, claims) => serveMcpFor(req, claims, env), {
     resource: MCP_RESOURCE,
     issuer: AUTH_ISSUER,
+    // Step 16: every call needs at least stockroom:read. A token without it
+    // (for example one asked for before step 16 added scopes) gets 403
+    // insufficient_scope naming what to ask for, not a confusing tool error.
+    requiredScopes: [SCOPE.read],
+    // What the 401 tells an app to ask for when it connects (src/auth/scopes.ts).
+    challengeScopes: CONNECT_SCOPES,
   })(request);
 }
 
@@ -143,7 +157,12 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
   console.log(JSON.stringify({ event: "tenant_resolved", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, role: tenant.role, tier: tenant.tier, database: tenant.databaseBinding }));
 
   const authInfo: AuthInfo = {
-    token: bearerToken(request),
+    // Step 16: no token passthrough. The user's token was issued for this
+    // server only (its audience), so it must never be sent on to another
+    // service. No tool needs it: who is calling is in `tenant` below. So the
+    // raw token never reaches the tools at all, and a later bug that forwards
+    // authInfo.token somewhere can only leak this placeholder.
+    token: TOKEN_WITHHELD,
     clientId: typeof claims.azp === "string" ? claims.azp : "",
     scopes: typeof claims.scope === "string" ? claims.scope.split(" ") : [],
     expiresAt: claims.exp,
@@ -163,8 +182,4 @@ function forbidden(message: string): Response {
 /** 503: we know who you are, but your company's database can't be reached. Retryable. */
 function unavailable(message: string): Response {
   return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }, { status: 503, headers: { "Retry-After": "30" } });
-}
-
-function bearerToken(request: Request): string {
-  return request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
 }

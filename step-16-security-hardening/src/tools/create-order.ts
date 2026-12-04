@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { needs, SCOPE } from "../auth/scopes";
 import type { Client } from "pg";
 import { z } from "zod";
 import { tenantEnvelope, type TenantContext } from "../tenant";
@@ -92,6 +93,8 @@ export function registerCreateOrder(server: McpServer, databaseUrl: string, tena
       // It adds an order and never changes or removes existing data, so it isn't
       // destructive; but calling it twice creates two orders, so it isn't idempotent.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.write),
     },
     withErrorHandling(
       "create_order",
@@ -109,7 +112,7 @@ export function registerCreateOrder(server: McpServer, databaseUrl: string, tena
         await publishEvents(envelope, events);
         return { content: [{ type: "text", text: describeOrder("Created", order) }], structuredContent: order };
       },
-      { writes: true, tenant },
+      { writes: true, scope: SCOPE.write, tenant },
     ),
   );
 }

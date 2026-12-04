@@ -1,4 +1,5 @@
 import type { CallToolResult, McpServer, ServerContext } from "@modelcontextprotocol/server";
+import { needs, SCOPE } from "../auth/scopes";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { WIDGETS } from "../widgets";
 import { z } from "zod";
@@ -48,7 +49,9 @@ type Input = z.infer<typeof inputSchema>;
 
 export function registerGenerateSalesReport(server: McpServer, workflow: Env["SALES_REPORTS"], databaseUrl: string, tenant: TenantContext): void {
   // Step 14, prompt 5: shows the TaskStatus widget (progress, then the report).
-  registerAppTool(
+  // Step 16: the token must carry stockroom:write (src/auth/scopes.ts); HTTP 403 otherwise.
+  // registerAppTool's config has no scopeChallenge, so it is set on the registered tool.
+  const tool = registerAppTool(
     server,
     "generate_sales_report",
     {
@@ -90,7 +93,8 @@ export function registerGenerateSalesReport(server: McpServer, workflow: Env["SA
         // extra fields, and clients tell a task by its resultType, so that's harmless.
         return createdTask(started.reportId, started.createdAt) as unknown as CallToolResult;
       },
-      { writes: true, tenant, checkWith: "get_report_status (with no report_id, to list your recent reports)" },
+      { writes: true, scope: SCOPE.write, tenant, checkWith: "get_report_status (with no report_id, to list your recent reports)" },
     ),
   );
+  tool.update({ scopeChallenge: needs(SCOPE.write) });
 }

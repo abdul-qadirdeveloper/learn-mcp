@@ -106,14 +106,28 @@ describe("invite_member and remove_member", () => {
     expect(res.result?.isError).toBeFalsy();
     expect(res.result?.structuredContent).toMatchObject({ email: newcomer.email, role: "member" });
     expect(await roleOf(newcomer, admin.orgId)).toBe("member");
-    // Adding them again changes nothing.
-    expect((await callTool(admin.token, "invite_member", { email: newcomer.email })).result?.isError).toBe(true);
+    // Adding them again changes nothing, and never demotes an admin.
+    await callTool(admin.token, "invite_member", { email: admin.email, role: "member" });
+    expect(await roleOf(admin, admin.orgId)).toBe("admin");
   });
 
-  it("says clearly when there is no account for the email", async () => {
-    const res = await callTool(admin.token, "invite_member", { email: "nobody-here@example.com" });
-    expect(res.result?.isError).toBe(true);
-    expect(text(res)).toMatch(/sign up/);
+  // Step 16 (SECURITY.md R4): the answer can't tell anyone who has an account.
+  it("answers the same way for an unknown email, a new member and an existing member", async () => {
+    const someone = await signIn("Members Someone");
+    const answer = async (email: string) => {
+      const res = await callTool(admin.token, "invite_member", { email });
+      const sc = res.result?.structuredContent as Record<string, unknown>;
+      // Mask the email itself (the caller typed it), then compare everything else.
+      return { isError: res.result?.isError ?? false, text: text(res).replaceAll(email, "<email>"), structured: { ...sc, email: "<email>" } };
+    };
+    const unknown = await answer("nobody-here@example.com");
+    const added = await answer(someone.email);
+    const again = await answer(someone.email);
+    expect(unknown.isError).toBe(false);
+    expect(added).toEqual(unknown);
+    expect(again).toEqual(unknown);
+    expect(unknown.text).toMatch(/sign up/);
+    expect(await roleOf(someone, admin.orgId)).toBe("member");
   });
 
   it("a removed member loses access on their very next call", async () => {

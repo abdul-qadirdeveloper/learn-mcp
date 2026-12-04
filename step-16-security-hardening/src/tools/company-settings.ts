@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
 import { CURRENCIES, getSettings, settingsSchema, updateSettings } from "../settings/store";
 import type { TenantContext } from "../tenant";
@@ -56,6 +57,8 @@ export function registerUpdateCompanySettings(server: McpServer, kv: KVNamespace
       // Not destructive (nothing is lost, the old values can be set again) and
       // idempotent (the same change twice gives the same result).
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.admin),
     },
     withErrorHandling("update_company_settings", async (change: z.infer<typeof updateInput>) => {
       const refused = adminOnly(tenant, "change the company's settings");
@@ -70,6 +73,6 @@ export function registerUpdateCompanySettings(server: McpServer, kv: KVNamespace
       // Who changed what, never the values themselves beyond the field names.
       console.log(JSON.stringify({ event: "company_settings_updated", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, fields: Object.keys(change) }));
       return { content: [{ type: "text", text: summary(`Saved. ${tenant.orgName}'s settings are now:`, settings) }], structuredContent: settings };
-    }, { writes: true, tenant, checkWith: "get_company_settings" }),
+    }, { writes: true, scope: SCOPE.admin, tenant, checkWith: "get_company_settings" }),
   );
 }

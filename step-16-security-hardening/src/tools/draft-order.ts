@@ -1,4 +1,5 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { userStateFor } from "../state";
@@ -111,6 +112,8 @@ export function registerDraftOrderTools(server: McpServer, databaseUrl: string, 
       // Changes only the user's own draft, and sending the same call twice
       // gives the same draft (quantities are set, not added).
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.write),
     },
     withErrorHandling(
       "add_to_draft",
@@ -143,7 +146,7 @@ export function registerDraftOrderTools(server: McpServer, databaseUrl: string, 
         const view = toView(result.draft);
         return { content: [{ type: "text", text: `Draft updated.\n${describeDraft(view)}` }], structuredContent: view };
       },
-      { writes: true, tenant, checkWith: "view_draft" },
+      { writes: true, scope: SCOPE.write, tenant, checkWith: "view_draft" },
     ),
   );
 
@@ -173,6 +176,8 @@ export function registerDraftOrderTools(server: McpServer, databaseUrl: string, 
       outputSchema: z.object({ cleared: z.boolean() }),
       // Destructive: the draft is gone for good. Idempotent: clearing twice is the same as once.
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.write),
     },
     withErrorHandling(
       "clear_draft",
@@ -182,7 +187,7 @@ export function registerDraftOrderTools(server: McpServer, databaseUrl: string, 
         const text = result.cleared ? "The draft order was discarded." : "There was no draft order to discard.";
         return { content: [{ type: "text", text }], structuredContent: { cleared: result.cleared } };
       },
-      { writes: true, tenant, checkWith: "view_draft" },
+      { writes: true, scope: SCOPE.write, tenant, checkWith: "view_draft" },
     ),
   );
 
@@ -197,6 +202,8 @@ export function registerDraftOrderTools(server: McpServer, databaseUrl: string, 
       // Adds an order and never changes existing data, so not destructive. And
       // idempotent: the draft's draft_id is saved with the order (migration 0012).
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.write),
     },
     withErrorHandling(
       "submit_draft",
@@ -245,7 +252,7 @@ export function registerDraftOrderTools(server: McpServer, databaseUrl: string, 
         const verb = result.already_submitted ? "This draft was already saved as" : "Submitted the draft as";
         return { content: [{ type: "text", text: describeOrder(verb, order) }], structuredContent: result };
       },
-      { writes: true, tenant, checkWith: "list_orders and view_draft" },
+      { writes: true, scope: SCOPE.write, tenant, checkWith: "list_orders and view_draft" },
     ),
   );
 }

@@ -119,6 +119,22 @@ describe.skipIf(!url)("events never cross companies", () => {
     expect(await companyEventsFor(a).subscriptionsOf(ghost.userId)).toEqual([]);
   });
 
+  // Step 16: only admins may subscribe, so a demotion ends subscriptions just as
+  // a removal does, checked right before the send (authority at run time).
+  it("a subscriber who was demoted to member gets nothing, and their subscriptions end", async () => {
+    const second = await signIn("Isolation A second admin", { joinOrgId: a.orgId });
+    await env.DB.prepare(`update "member" set "role" = 'admin' where "organizationId" = ? and "userId" = ?`).bind(a.orgId, second.userId).run();
+    await subscribe(second, "https://hooks.demoted.example.com/events");
+    await env.DB.prepare(`update "member" set "role" = 'member' where "organizationId" = ? and "userId" = ?`).bind(a.orgId, second.userId).run();
+
+    const aEvent = await outboxEvent(a, "SO-90006");
+    const { deps, posts } = network();
+    await deliverEvent(message(a, aEvent), env, deps);
+    expect(posts.map((p) => p.url)).not.toContain("https://hooks.demoted.example.com/events");
+    expect(posts.map((p) => p.url)).toContain("https://hooks.a.example.com/events"); // the admin still gets it
+    expect(await companyEventsFor(a).subscriptionsOf(second.userId)).toEqual([]);
+  });
+
   it("refuses webhook subscriptions it can't check, arguments that name anything, and push", async () => {
     const bad = async (method: string, params: Record<string, unknown>) => (await rpc(a.token, method, params)).error;
     expect(await bad("events/subscribe", { name: "order.created", delivery: { mode: "webhook", url: "http://hooks.example.com/x", secret: SECRET } })).toMatchObject({ code: -32602 });

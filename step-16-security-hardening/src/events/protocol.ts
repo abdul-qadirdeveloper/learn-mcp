@@ -1,5 +1,6 @@
 import { ProtocolError, ProtocolErrorCode, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { assertScope, FORBIDDEN, SCOPE } from "../auth/scopes";
 import { forTenant } from "../db/tenant";
 import { tenantEnvelope, type TenantContext } from "../tenant";
 import { eventDescriptors, EVENT_DEFINITIONS, EVENT_NAMES, type EventName } from "./definitions";
@@ -144,7 +145,16 @@ export function registerEvents(server: McpServer, databaseUrl: string, tenant: T
    * user and URL), then creates or refreshes the subscription in the company's
    * CompanyEvents object.
    */
-  server.server.setRequestHandler("events/subscribe", { params: subscribeParams }, async (params) => {
+  server.server.setRequestHandler("events/subscribe", { params: subscribeParams }, async (params, ctx) => {
+    // Step 16 (SECURITY.md R7): a webhook sends the company's events to a server
+    // outside it, so only an admin may set one up, through a connection the
+    // user granted admin to. Members still poll (events/poll,
+    // list_recent_events), which shows them only what they could already read.
+    // The role is the one read from the database on THIS request.
+    assertScope(ctx, SCOPE.admin, "events/subscribe");
+    if (tenant.role !== "admin") {
+      throw new ProtocolError(FORBIDDEN, `Forbidden (403): only admins of ${tenant.orgName} can send its events to a webhook. Use events/poll instead, or ask an admin.`, { reason: "admin_only" });
+    }
     const { name, args } = checkEvent(params.name, params.arguments);
     if (!EVENT_DEFINITIONS[name].delivery.includes("webhook")) throw new ProtocolError(UNSUPPORTED, `"${name}" can't be delivered by webhook.`);
     if (!secretBytes(params.delivery.secret)) {

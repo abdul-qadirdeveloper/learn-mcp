@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { needs, SCOPE } from "../auth/scopes";
 import { playbookInput, playbookSchema, updatePlaybook, type PlaybookChange } from "../playbook/store";
 import type { TenantContext } from "../tenant";
 import { adminOnly, toolError, withErrorHandling } from "./errors";
@@ -21,6 +22,8 @@ export function registerUpdateCompanyPlaybook(server: McpServer, databaseUrl: st
       // Not destructive (the old values can be typed again). Not idempotent:
       // every call makes a new version, even with the same values.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.admin),
     },
     withErrorHandling("update_company_playbook", async (change: PlaybookChange) => {
       const refused = adminOnly(tenant, "change the company playbook");
@@ -31,6 +34,6 @@ export function registerUpdateCompanyPlaybook(server: McpServer, databaseUrl: st
       console.log(JSON.stringify({ event: "company_playbook_updated", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, fields: Object.keys(change), version: playbook.version }));
       const text = `Saved. ${tenant.orgName}'s playbook is now version ${playbook.version}. The company-playbook skill has changed, so apps that loaded it may ask to approve it again.`;
       return { content: [{ type: "text", text }], structuredContent: playbook };
-    }, { writes: true, tenant, checkWith: "the company-playbook skill" }),
+    }, { writes: true, scope: SCOPE.admin, tenant, checkWith: "the company-playbook skill" }),
   );
 }

@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { APPROVAL_EVENT, REPORT_PARAMS_VERSION, type ApprovalEvent } from "../reports/params";
@@ -44,6 +45,8 @@ export function registerApproveReport(server: McpServer, workflow: Env["SALES_RE
       // it adds rather than removes (not destructive), and approving twice has
       // the same effect as once (idempotent).
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.admin),
     },
     withErrorHandling(
       "approve_report",
@@ -75,7 +78,7 @@ export function registerApproveReport(server: McpServer, workflow: Env["SALES_RE
           structuredContent: { report_id, outcome: "approval_sent" as const },
         };
       },
-      { writes: true, tenant, checkWith: "get_report_status" },
+      { writes: true, scope: SCOPE.admin, tenant, checkWith: "get_report_status" },
     ),
   );
 }

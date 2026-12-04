@@ -1,8 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
 import { getAuth } from "../auth/auth";
 import type { TenantContext } from "../tenant";
-import { adminOnly, InputProblem, toolError, withErrorHandling } from "./errors";
+import { adminOnly, toolError, withErrorHandling } from "./errors";
 
 /**
  * Admin-only company membership tools, on Better Auth's organization plugin
@@ -19,9 +20,11 @@ import { adminOnly, InputProblem, toolError, withErrorHandling } from "./errors"
  * verification (auth.ts sets requireEmailVerificationOnInvitation). This
  * server has neither an MCP-side session nor email sending yet. So
  * invite_member uses the plugin's server-side addMember for someone who
- * already has an account. The catch, noted for step 16's hardening: sign-up
- * doesn't verify emails yet, so the admin must be sure the account's email
- * really belongs to that person.
+ * already has an account. The catch (SECURITY.md R4, accepted for now): sign-up
+ * doesn't verify emails, so the admin must be sure the account's email really
+ * belongs to that person. Step 16 makes invite_member answer the same way
+ * whether or not an account exists; list_company_members still shows who
+ * joined, so this removes the one-call check, not every way to learn it.
  */
 
 const emailInput = z.object({
@@ -33,6 +36,11 @@ const inviteInput = emailInput.extend({
 });
 
 const memberOutput = z.object({ email: z.string(), name: z.string(), role: z.enum(["member", "admin"]) });
+
+// Step 16 (SECURITY.md R4): invite_member answers the same way whether or not
+// the email has an account, and whether or not that person was already in the
+// company, so the tool can't be used to find out who has an account here.
+const inviteOutput = z.object({ email: z.string(), role: z.enum(["member", "admin"]), company: z.string() });
 
 type UserRow = { id: string; name: string; email: string };
 
@@ -53,33 +61,43 @@ export function registerInviteMember(server: McpServer, db: D1Database, tenant: 
     {
       title: "Add a person to the company (admins only)",
       description:
-        "Add someone who already has an account on this server to the signed-in company, as a member (default) or admin, by their email. They can then connect and choose this company. If they have no account yet, it says so: ask them to sign up first, then call it again. Only company admins may use this. Confirm the email and role with the user before calling, because the person gets access to the company's data.",
+        "Add someone who already has an account on this server to the signed-in company, as a member (default) or admin, by their email. They can then connect and choose this company. For privacy, the answer is the same whether or not an account uses that email: if the person doesn't appear in list_company_members afterwards, ask them to sign up (by connecting the app once) and call this again. Sign-up doesn't verify emails, so confirm with the person, outside the chat, that they created the account. Only company admins may use this. Confirm the email and role with the user before calling, because the person gets access to the company's data.",
       inputSchema: inviteInput,
-      outputSchema: memberOutput,
+      outputSchema: inviteOutput,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.admin),
     },
     withErrorHandling("invite_member", async ({ email, role }: z.infer<typeof inviteInput>) => {
       const refused = adminOnly(tenant, "add people to the company");
       if (refused) return refused;
 
       const user = await findUserByEmail(db, email);
-      if (!user) {
-        throw new InputProblem(`No account uses ${email} yet. Ask them to sign up on this server first (it happens when they first connect the app), then add them again.`);
-      }
-      const existing = await roleIn(db, tenant.orgId, user.id);
-      if (existing !== null) {
-        return toolError(`${email} is already in ${tenant.orgName} as ${isAdmin(existing) ? "admin" : "member"}. Nothing changed.`);
+      const existing = user ? await roleIn(db, tenant.orgId, user.id) : null;
+      // Only a real account that isn't in the company yet is added. Someone
+      // already in it keeps their current role (an admin is never demoted here).
+      if (user && existing === null) {
+        // The organization plugin's server-side API: always for the tenant's own company.
+        await getAuth().api.addMember({ body: { userId: user.id, role, organizationId: tenant.orgId } });
+        console.log(JSON.stringify({ event: "member_added", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, target_user_id: user.id, role }));
+      } else {
+        // The log may say what happened (operators need it); the caller may not.
+        console.log(JSON.stringify({ event: "member_add_skipped", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, reason: user ? "already_member" : "no_account" }));
       }
 
-      // The organization plugin's server-side API: always for the tenant's own company.
-      await getAuth().api.addMember({ body: { userId: user.id, role, organizationId: tenant.orgId } });
-      console.log(JSON.stringify({ event: "member_added", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, target_user_id: user.id, role }));
-      const result = { email: user.email, name: user.name, role };
+      // The same words and the same structure in all three cases.
+      const result = { email, role, company: tenant.orgName };
       return {
-        content: [{ type: "text", text: `Added ${user.name} <${user.email}> to ${tenant.orgName} as ${role}. They can now connect and choose ${tenant.orgName}.` }],
+        content: [{
+          type: "text",
+          text:
+            `Done. If an account uses ${email}, that person is now in ${tenant.orgName} (as ${role}, or with the role they already had). ` +
+            `Check with list_company_members. If they aren't listed, they have no account yet: ask them to sign up by connecting the app once, then add them again. ` +
+            `Sign-up doesn't verify email addresses, so make sure, outside this chat, that the account is really theirs.`,
+        }],
         structuredContent: result,
       };
-    }, { writes: true, tenant, checkWith: "list_company_members" }),
+    }, { writes: true, scope: SCOPE.admin, tenant, checkWith: "list_company_members" }),
   );
 }
 
@@ -93,6 +111,8 @@ export function registerRemoveMember(server: McpServer, db: D1Database, tenant: 
       inputSchema: emailInput,
       outputSchema: memberOutput,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.admin),
     },
     withErrorHandling("remove_member", async ({ email }: z.infer<typeof emailInput>) => {
       const refused = adminOnly(tenant, "remove people from the company");
@@ -128,6 +148,6 @@ export function registerRemoveMember(server: McpServer, db: D1Database, tenant: 
         content: [{ type: "text", text: `Removed ${user.name} <${user.email}> from ${tenant.orgName}. They lose access on their next request.` }],
         structuredContent: result,
       };
-    }, { writes: true, tenant, checkWith: "list_company_members" }),
+    }, { writes: true, scope: SCOPE.admin, tenant, checkWith: "list_company_members" }),
   );
 }

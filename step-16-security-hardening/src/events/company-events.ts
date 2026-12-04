@@ -186,8 +186,9 @@ export class CompanyEvents extends DurableObject<Env> {
   }
 
   /**
-   * The user is no longer a member of the company (checked by the consumer
-   * right before sending). Their subscriptions end: events stop at once.
+   * The user is no longer a member, or no longer an admin, of the company
+   * (checked by the consumer right before sending). Their subscriptions end:
+   * events stop at once.
    */
   removeUser(userId: string): number {
     const n = this.sql.exec<{ n: number }>("select count(*) as n from subscriptions where user_id = ?", userId).toArray()[0]!.n;

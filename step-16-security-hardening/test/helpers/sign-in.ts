@@ -21,7 +21,14 @@ export type SignedIn = { token: string; userId: string; orgId: string; email: st
  * With `chooseOrgId`, the new user tries to connect to that company WITHOUT
  * being a member of it (a cross-tenant test): the sign-in is expected to fail.
  */
-export async function signIn(name = "Test User", options: { joinOrgId?: string; chooseOrgId?: string } = {}): Promise<SignedIn> {
+/**
+ * With `scope`, the app asks for exactly those scopes (step 16 tests). The
+ * default asks for everything, read, write and admin, as an admin's app would
+ * after stepping up, so tests about something else are not refused for scope.
+ */
+export const ALL_SCOPES = "openid profile email offline_access stockroom:read stockroom:write stockroom:admin";
+
+export async function signIn(name = "Test User", options: { joinOrgId?: string; chooseOrgId?: string; scope?: string } = {}): Promise<SignedIn> {
   const browser = new Browser();
 
   const registered = await browser.json("/api/auth/oauth2/register", {
@@ -57,7 +64,7 @@ export async function signIn(name = "Test User", options: { joinOrgId?: string; 
     response_type: "code",
     client_id: clientId,
     redirect_uri: REDIRECT_URI,
-    scope: "openid profile email offline_access",
+    scope: options.scope ?? ALL_SCOPES,
     state: "test",
     code_challenge: challenge,
     code_challenge_method: "S256",

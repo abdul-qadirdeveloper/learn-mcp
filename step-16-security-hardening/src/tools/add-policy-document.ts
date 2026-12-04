@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { needs, SCOPE } from "../auth/scopes";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { forTenant } from "../db/tenant";
@@ -62,6 +63,8 @@ export function registerAddPolicyDocument(server: McpServer, databaseUrl: string
       outputSchema,
       // Replaces the previous version (destructive), and each call makes a new version (not idempotent).
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.admin),
     },
     withErrorHandling(
       "add_policy_document",
@@ -103,7 +106,7 @@ export function registerAddPolicyDocument(server: McpServer, databaseUrl: string
         const text = `${saved.replaced ? "Replaced" : "Added"} "${doc.title}" (${document_id}) for ${tenant.orgName}: version ${saved.version}, ${doc.passages.length} rules, now searchable with search_sales_policy.`;
         return { content: [{ type: "text", text }], structuredContent: result };
       },
-      { writes: true, tenant, checkWith: "search_sales_policy" },
+      { writes: true, scope: SCOPE.admin, tenant, checkWith: "search_sales_policy" },
     ),
   );
 }

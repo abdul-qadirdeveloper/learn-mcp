@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { needs, SCOPE } from "../auth/scopes";
 import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { batchRows, CSV_COLUMNS, CsvProblem, MAX_CSV_CHARS, MAX_ROWS, readOrderCsv, type CsvRow } from "../imports/csv";
@@ -60,6 +61,8 @@ export function registerBulkImportOrders(server: McpServer, queue: Queue, databa
       // It adds orders and never changes or removes existing ones (not
       // destructive), but each call starts another import, so it isn't idempotent.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      // Step 16: the token must carry this scope (src/auth/scopes.ts); HTTP 403 otherwise.
+      scopeChallenge: needs(SCOPE.admin),
     },
     withErrorHandling(
       "bulk_import_orders",
@@ -126,7 +129,7 @@ export function registerBulkImportOrders(server: McpServer, queue: Queue, databa
           `Call get_import_status with import_id "${importId}" to see progress and any failed rows.`;
         return { content: [{ type: "text", text }], structuredContent: result };
       },
-      { writes: true, tenant, checkWith: "get_import_status (with no import_id, to list your recent imports)" },
+      { writes: true, scope: SCOPE.admin, tenant, checkWith: "get_import_status (with no import_id, to list your recent imports)" },
     ),
   );
 }

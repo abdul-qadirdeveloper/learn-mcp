@@ -1,4 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import { missingScope, type StockroomScope } from "../auth/scopes";
 import { userStateFor } from "../state";
 import { WRITE_LIMIT } from "../state/user-state";
 import type { TenantContext } from "../tenant";
@@ -24,9 +25,16 @@ export function withErrorHandling<Args, Ctx = unknown>(
   // Step 14: the handler also gets the request context (ctx), which
   // generate_sales_report reads to see whether the client supports Tasks.
   handler: (args: Args, ctx?: Ctx) => Promise<CallToolResult>,
-  options: { writes?: boolean; tenant?: TenantContext; checkWith?: string } = {},
+  options: { writes?: boolean; scope?: StockroomScope; tenant?: TenantContext; checkWith?: string } = {},
 ): (args: Args, ctx?: Ctx) => Promise<CallToolResult> {
   return async (args, ctx) => {
+    // Step 16: the token's scope, checked before anything else (src/auth/scopes.ts).
+    // The tool's own requireScopes normally refuses first, with an HTTP 403;
+    // this is the second guard, so no path to a tool skips the check.
+    if (options.scope) {
+      const refusal = missingScope(ctx, options.scope, toolName);
+      if (refusal) return refusal;
+    }
     // Step 11: every write tool checks the user's rate limit first, before it
     // touches anything, so a refused call changes nothing.
     if (options.writes && options.tenant) {
