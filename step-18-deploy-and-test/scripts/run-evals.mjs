@@ -22,6 +22,8 @@
 // Optional: EVAL_MODEL (default claude-opus-5-5).
 //
 // Flags: --choice-only, --live-only, --only=P01,P05
+//   --gate        step 18's release gate: exit 1 only if a score drops below
+//                 evals/gate.json (CI runs it against staging before production)
 //   --list-tools  only sign in and list the tools (no API key, no cost): checks
 //                 the eval account and the server before a paid run, and is
 //                 what you need for the manual pass (evals/manual-pass.md).
@@ -231,5 +233,22 @@ mkdirSync("evals/results", { recursive: true });
 writeFileSync(`evals/results/${date}-automated.md`, lines.join("\n") + "\n");
 writeFileSync(`evals/results/${date}-automated.json`, JSON.stringify({ server: SERVER, model: MODEL, choice, live: liveRows }, null, 2) + "\n");
 console.log(lines.join("\n"));
+// Step 18: --gate is the release gate CI runs against staging. One miss is
+// normal for a model choosing among ~30 tools, so the gate doesn't demand a
+// perfect run: it fails only if a score DROPS below evals/gate.json, the last
+// accepted scores. Raise them when the tools improve; never lower them to let
+// a failing release through.
+if (flags.has("--gate")) {
+  const gate = JSON.parse(readFileSync("evals/gate.json", "utf8"));
+  const scores = {
+    choice_right_tool: choice.filter((r) => r.tool_ok).length,
+    live_right_tool_and_ran: liveRows.filter((r) => r.tool_ok && r.ran_ok).length,
+  };
+  const drops = Object.entries(scores).filter(([name, score]) => score < gate[name]);
+  for (const [name, score] of Object.entries(scores)) console.log(`gate ${name}: ${score} (minimum ${gate[name]})`);
+  if (drops.length) fail(`Release blocked: ${drops.map(([name]) => name).join(", ")} dropped below evals/gate.json.`);
+  console.log("Release gate passed.");
+  process.exit(0);
+}
 const failed = all.some((r) => !r.tool_ok || r.ran_ok === false);
 process.exit(failed ? 1 : 0);
