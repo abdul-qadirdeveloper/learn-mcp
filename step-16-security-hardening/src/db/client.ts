@@ -1,4 +1,5 @@
 import { Client } from "pg";
+import { errorCode } from "../security/redact";
 
 /**
  * Runs `work` with a fresh connection to Neon, and always closes it afterwards.
@@ -26,7 +27,7 @@ export async function withDb<T>(connectionString: string, work: (db: Client) => 
   // reporting it closed after end() on Workers) arrive as "error" events. With
   // no listener they would crash the request, so log them instead. Query errors
   // are not affected: they still reject the query's promise.
-  db.on("error", (error) => console.warn(JSON.stringify({ event: "db_connection_error", message: error.message })));
+  db.on("error", (error) => console.warn(JSON.stringify({ event: "db_connection_error", code: errorCode(error) })));
   await db.connect();
   try {
     return await work(db);

@@ -1,4 +1,5 @@
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
+import { errorCode } from "../security/redact";
 
 /**
  * How Better Auth downloads a Client ID Metadata Document (CIMD).
@@ -35,7 +36,7 @@ export const fetchClientMetadataResource: ClientMetadataResourceFetch = async (i
     console.log(JSON.stringify({ event: "cimd_fetch", url: url.href, status: response.status, contentType: response.headers.get("content-type") }));
     return response;
   } catch (error) {
-    console.error(JSON.stringify({ event: "cimd_fetch_failed", url: url.href, error: String(error) }));
+    console.error(JSON.stringify({ event: "cimd_fetch_failed", url: url.href, code: errorCode(error) }));
     throw error;
   }
 };

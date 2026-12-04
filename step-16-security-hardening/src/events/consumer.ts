@@ -6,6 +6,7 @@ import { withNextActions } from "./actions";
 import { loadEvent, markPublished } from "./outbox";
 import { companyEventsFor, eventMessageSchema, EVENTS_QUEUE, type EventMessage } from "./publish";
 import { defaultDeps, sendWebhook, type WebhookDeps } from "./webhook";
+import { errorCode } from "../security/redact";
 
 /**
  * Step 15: the events queue's CONSUMER, which delivers each committed event to
@@ -45,7 +46,7 @@ export async function handleEventBatch(batch: MessageBatch<unknown>, env: Env, d
       }
     } catch (error) {
       // Neon or the auth database unreachable: may pass next time.
-      console.error(JSON.stringify({ event: "event_message_retry", queue: EVENTS_QUEUE, message_id: message.id, attempts: message.attempts, error: String(error).slice(0, 200) }));
+      console.error(JSON.stringify({ event: "event_message_retry", queue: EVENTS_QUEUE, message_id: message.id, attempts: message.attempts, code: errorCode(error) }));
       message.retry({ delaySeconds: 30 });
     }
   }
@@ -162,7 +163,7 @@ export async function sweepUnpublishedEvents(env: Env): Promise<number> {
       queued += rows.length;
     } catch (error) {
       // One company's database being down must not stop the others' sweep.
-      console.error(JSON.stringify({ event: "events_sweep_failed", org_id: orgId, error: String(error).slice(0, 200), by: EVENTS_SWEEP.id }));
+      console.error(JSON.stringify({ event: "events_sweep_failed", org_id: orgId, code: errorCode(error), by: EVENTS_SWEEP.id }));
     }
   }
   if (queued > 0) console.log(JSON.stringify({ event: "events_swept", queued, by: EVENTS_SWEEP.id }));

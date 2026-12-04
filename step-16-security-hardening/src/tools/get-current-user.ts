@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { TenantContext } from "../tenant";
+import { withErrorHandling } from "./errors";
 
 const outputSchema = z.object({
   userId: z.string(),
@@ -25,12 +26,13 @@ export function registerGetCurrentUser(server: McpServer, tenant: TenantContext)
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async () => {
+    // Step 16: wrapped like every other tool, so its calls are in the audit log too.
+    withErrorHandling("get_current_user", async () => {
       const result = { userId: tenant.userId, companyId: tenant.orgId, companyName: tenant.orgName, role: tenant.role };
       return {
-        content: [{ type: "text", text: `Signed in to ${tenant.orgName} as ${tenant.role}.` }],
+        content: [{ type: "text" as const, text: `Signed in to ${tenant.orgName} as ${tenant.role}.` }],
         structuredContent: result,
       };
-    },
+    }, { tenant }),
   );
 }

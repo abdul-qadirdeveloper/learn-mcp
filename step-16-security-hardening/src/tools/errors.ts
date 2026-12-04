@@ -1,6 +1,8 @@
 import type { CallToolResult, InputRequiredResult } from "@modelcontextprotocol/server";
 import { missingScope, type StockroomScope } from "../auth/scopes";
 import { markUntrusted, UNTRUSTED_SOURCES } from "../security/untrusted";
+import { audit, tenantOf, type AuditOutcome } from "../security/audit";
+import { errorCode } from "../security/redact";
 import { userStateFor } from "../state";
 import { WRITE_LIMIT } from "../state/user-state";
 import type { TenantContext } from "../tenant";
@@ -29,6 +31,41 @@ export function withErrorHandling<Args, Ctx = unknown>(
   handler: (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult>,
   options: { writes?: boolean; scope?: StockroomScope; tenant?: TenantContext; checkWith?: string } = {},
 ): (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult> {
+  const run = runTool(toolName, handler, options);
+  // Step 16 (SECURITY.md R9): one audit line per tool call, whatever happened
+  // (src/security/audit.ts). Who comes from the request's tenant context, never
+  // from the arguments, and the line holds no arguments or results.
+  return async (args, ctx) => {
+    const started = Date.now();
+    let outcome: AuditOutcome = "failed";
+    try {
+      const result = await run(args, ctx);
+      outcome = outcomeOf(result);
+      return result;
+    } finally {
+      audit({ tenant: tenantOf(ctx) ?? options.tenant ?? null, tool: toolName, outcome, durationMs: Date.now() - started });
+    }
+  };
+}
+
+/** What a tool's answer means, for the audit log. Our own messages start in a fixed way. */
+function outcomeOf(result: CallToolResult | InputRequiredResult): AuditOutcome {
+  if ("resultType" in result) return result.resultType === "input_required" ? "confirmation_needed" : "task";
+  if (!result.isError) return "ok";
+  const first = result.content?.[0];
+  const text = first?.type === "text" ? first.text : "";
+  if (text.startsWith("Confirmation needed")) return "confirmation_needed";
+  if (text.startsWith("Rate limit reached")) return "rate_limited";
+  if (text.startsWith("Forbidden")) return "forbidden";
+  if (text.includes("failed because the") && text.includes("temporary problem")) return "failed";
+  return "error";
+}
+
+function runTool<Args, Ctx>(
+  toolName: string,
+  handler: (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult>,
+  options: { writes?: boolean; scope?: StockroomScope; tenant?: TenantContext; checkWith?: string },
+): (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult> {
   return async (args, ctx) => {
     // Step 16: the token's scope, checked before anything else (src/auth/scopes.ts).
     // The tool's own requireScopes normally refuses first, with an HTTP 403;
@@ -39,8 +76,11 @@ export function withErrorHandling<Args, Ctx = unknown>(
     }
     // Step 11: every write tool checks the user's rate limit first, before it
     // touches anything, so a refused call changes nothing.
-    if (options.writes && options.tenant) {
-      const refusal = await checkWriteLimit(toolName, options.tenant);
+    // Step 16: the tenant comes from the request too, so no write tool skips
+    // the limit by not passing it in its options.
+    const writer = options.tenant ?? tenantOf(ctx);
+    if (options.writes && writer) {
+      const refusal = await checkWriteLimit(toolName, writer);
       if (refusal) return refusal;
     }
     try {
@@ -58,7 +98,7 @@ export function withErrorHandling<Args, Ctx = unknown>(
       // detail can quote row values ("Key (org_id, email)=(...) already exists"),
       // so only its five-character SQLSTATE code is kept, e.g. 42501 for a
       // refused permission or 23505 for a duplicate key.
-      const { tenant } = options;
+      const tenant = options.tenant ?? tenantOf(ctx);
       console.error(JSON.stringify({ event: "tool_error", tool: toolName, org_id: tenant?.orgId, user_id: tenant?.userId, request_id: tenant?.requestId, outcome: "error", code: errorCode(error) }));
       return toolError(
         options.writes
@@ -104,13 +144,6 @@ async function checkWriteLimit(toolName: string, tenant: TenantContext): Promise
  * should say what was wrong and how to fix it.
  */
 export class InputProblem extends Error {}
-
-/** The Postgres SQLSTATE code if there is one, otherwise just the error's class name. */
-function errorCode(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
-  return error instanceof Error ? error.name : "unknown";
-}
 
 /**
  * The 403-style refusal for an admin-only tool, or null if the caller is an

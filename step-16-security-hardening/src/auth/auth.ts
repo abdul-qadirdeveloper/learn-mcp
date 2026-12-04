@@ -70,6 +70,9 @@ function createAuth() {
 
     // Slow down password guessing. Counters are stored in D1, because a Worker's
     // memory is not shared between copies of the Worker and can vanish at any time.
+    // Step 16 (SECURITY.md R8): on top of this 100 per minute per IP, Better Auth's
+    // built-in special rule allows only 3 sign-in, sign-up, change-password or
+    // change-email attempts per 10 seconds per IP (test/security/secrets-and-audit.test.ts).
     rateLimit: { enabled: true, storage: "database", window: 60, max: 100 },
 
     databaseHooks: {

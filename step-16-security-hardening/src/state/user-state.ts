@@ -66,6 +66,8 @@ export type WriteSlot =
 /** Step 11: at most WRITE_LIMIT write-tool calls per user in any WRITE_WINDOW_MS. */
 export const WRITE_LIMIT = 20;
 export const WRITE_WINDOW_MS = 60_000;
+/** Step 16: requests of any kind per user per minute (a person in a chat makes far fewer). */
+export const REQUEST_LIMIT = 120;
 
 export const MAX_DRAFT_LINES = 50;
 /** Step 11: a draft nobody has touched for this long is deleted by the object's alarm. */
@@ -77,6 +79,7 @@ const DRAFT = "draft";
 const SUBMIT_LOCK = "submit-lock";
 const WRITES = "writes";
 const USED_CONFIRMATIONS = "used-confirmations";
+const REQUESTS = "requests";
 
 export class UserState extends DurableObject<Env> {
   /**
@@ -91,20 +94,34 @@ export class UserState extends DurableObject<Env> {
    * boundary": 20 calls at 12:00:59 and 20 more at 12:01:00 can't both pass.
    */
   async takeWriteSlot(now = Date.now()): Promise<WriteSlot> {
+    return this.takeSlot(WRITES, WRITE_LIMIT, now);
+  }
+
+  /**
+   * Step 16 (SECURITY.md R8): the limit on ALL of the user's /mcp requests
+   * (reads, events/poll, tasks/get and the rest), REQUEST_LIMIT per minute,
+   * the same sliding window as the write limit. It stops one user, or one
+   * stolen token, from running up Neon and Workers AI costs for everyone.
+   */
+  async takeRequestSlot(now = Date.now()): Promise<WriteSlot> {
+    return this.takeSlot(REQUESTS, REQUEST_LIMIT, now);
+  }
+
+  private async takeSlot(key: string, limit: number, now: number): Promise<WriteSlot> {
     // Count and record first, with no await in between, so nothing else can
     // run inside this object until the decision is stored.
-    const recent = (this.ctx.storage.kv.get<number[]>(WRITES) ?? []).filter((t) => now - t < WRITE_WINDOW_MS);
-    if (recent.length >= WRITE_LIMIT) {
-      // The oldest write in the window is the next to drop out of it.
+    const recent = (this.ctx.storage.kv.get<number[]>(key) ?? []).filter((t) => now - t < WRITE_WINDOW_MS);
+    if (recent.length >= limit) {
+      // The oldest call in the window is the next to drop out of it.
       const freeAt = recent[0]! + WRITE_WINDOW_MS;
-      this.ctx.storage.kv.put(WRITES, recent);
+      this.ctx.storage.kv.put(key, recent);
       return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil((freeAt - now) / 1000)), retryAt: new Date(freeAt).toISOString() };
     }
     recent.push(now);
-    this.ctx.storage.kv.put(WRITES, recent);
+    this.ctx.storage.kv.put(key, recent);
     // Forget these times once they leave the window (see alarm()).
     await this.cleanUpBy(now + WRITE_WINDOW_MS);
-    return { ok: true, remaining: WRITE_LIMIT - recent.length };
+    return { ok: true, remaining: limit - recent.length };
   }
 
   /**
@@ -228,6 +245,10 @@ export class UserState extends DurableObject<Env> {
     const writes = (this.ctx.storage.kv.get<number[]>(WRITES) ?? []).filter((t) => now - t < WRITE_WINDOW_MS);
     if (writes.length) this.ctx.storage.kv.put(WRITES, writes);
     else this.ctx.storage.kv.delete(WRITES);
+    // Step 16: the same for the request limit.
+    const requests = (this.ctx.storage.kv.get<number[]>(REQUESTS) ?? []).filter((t) => now - t < WRITE_WINDOW_MS);
+    if (requests.length) this.ctx.storage.kv.put(REQUESTS, requests);
+    else this.ctx.storage.kv.delete(REQUESTS);
 
     // Step 16: forget used confirmations once they have expired.
     const used = this.usedConfirmations(now);
@@ -242,6 +263,7 @@ export class UserState extends DurableObject<Env> {
     const next = Math.min(
       kept ? (this.lockHeld(now) ? now + SUBMIT_LOCK_MS : kept.updatedAt + DRAFT_TTL_MS) : Infinity,
       writes.length ? writes[writes.length - 1]! + WRITE_WINDOW_MS : Infinity,
+      requests.length ? requests[requests.length - 1]! + WRITE_WINDOW_MS : Infinity,
       usedUntil.length ? Math.min(...usedUntil) : Infinity,
     );
 

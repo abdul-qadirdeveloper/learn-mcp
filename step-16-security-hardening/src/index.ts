@@ -11,6 +11,9 @@ import { createServer } from "./server";
 import { handleImportBatch } from "./imports/consumer";
 import { handleEventBatch, sweepUnpublishedEvents } from "./events/consumer";
 import { EVENTS_QUEUE } from "./events/publish";
+import { audit } from "./security/audit";
+import { userStateFor } from "./state";
+import { REQUEST_LIMIT } from "./state/user-state";
 
 // Step 11: the Durable Object class must be exported from the Worker's main
 // module, so Cloudflare can find it by the class_name in wrangler.jsonc.
@@ -104,8 +107,8 @@ export default {
  * to sign in again. A valid token for someone who may not use the company
  * is 403 (serveMcpFor). test/security/tokens.test.ts proves each case.
  */
-function protectedMcp(request: Request, env: Env): Promise<Response> {
-  return requireMcpAuth(getAuth(), (req, claims) => serveMcpFor(req, claims, env), {
+async function protectedMcp(request: Request, env: Env): Promise<Response> {
+  const response = await requireMcpAuth(getAuth(), (req, claims) => serveMcpFor(req, claims, env), {
     resource: MCP_RESOURCE,
     issuer: AUTH_ISSUER,
     // Step 16: every call needs at least stockroom:read. A token without it
@@ -115,6 +118,17 @@ function protectedMcp(request: Request, env: Env): Promise<Response> {
     // What the 401 tells an app to ask for when it connects (src/auth/scopes.ts).
     challengeScopes: CONNECT_SCOPES,
   })(request);
+  // Step 16 (SECURITY.md R9): a refused token is in the audit log too, with
+  // no user (we don't know who it is) and never the token itself.
+  if (response.status === 401) audit({ tenant: null, tool: auditName(request), outcome: "unauthenticated" });
+  return response;
+}
+
+/** What a request is, for the audit log: the tool's name for a tool call, otherwise the method. From headers, cut short. */
+function auditName(request: Request): string {
+  const method = request.headers.get("mcp-method") ?? request.method;
+  const name = request.headers.get("mcp-name");
+  return method === "tools/call" && name ? name : method;
 }
 
 /** The verified claims requireMcpAuth hands us (sub, azp, scope, exp, and our org_id). */
@@ -149,6 +163,7 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
     );
   }
   if (!tenant) {
+    audit({ tenant: { orgId, userId, requestId }, tool: auditName(request), outcome: "forbidden" });
     return forbidden("You are no longer a member of the company this connection is for. Ask its admin to add you again, or reconnect and choose another company.");
   }
 
@@ -169,9 +184,45 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
     resource: new URL(MCP_RESOURCE),
     extra: { tenant },
   };
+  // Step 16 (SECURITY.md R8): every request counts against the user's own
+  // limit (REQUEST_LIMIT per minute, in their UserState Durable Object), not
+  // only writes: reads, events/poll and tasks/get cost Neon and Workers AI
+  // time too. If the object can't be reached, the request is refused (fail
+  // closed), as the write limit does.
+  let slot;
+  try {
+    slot = await userStateFor(tenant).takeRequestSlot();
+  } catch {
+    console.error(JSON.stringify({ event: "rate_limit_unavailable", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId }));
+    return unavailable("The server couldn't check your request limit just now. Try again in a few seconds.");
+  }
+  if (!slot.ok) {
+    audit({ tenant, tool: auditName(request), outcome: "rate_limited" });
+    return tooManyRequests(slot.retryAfterSeconds);
+  }
+
   // handler.fetch runs the same Host, Origin and CORS checks as handler(), and
   // hands authInfo to the server factory above.
-  return handler.fetch(request, { authInfo });
+  const response = await handler.fetch(request, { authInfo });
+  // A tool refused before it ran (its scope, requireScopes): in the audit log
+  // here, because the tool's own wrapper never ran.
+  if (response.status === 403) audit({ tenant, tool: auditName(request), outcome: "forbidden" });
+  return response;
+}
+
+/** 429: this user made too many requests in the last minute. Says when to try again. */
+function tooManyRequests(retryAfterSeconds: number): Response {
+  return Response.json(
+    {
+      jsonrpc: "2.0",
+      id: null,
+      error: {
+        code: -32000,
+        message: `Rate limit reached: each user may make at most ${REQUEST_LIMIT} requests per minute. Try again in ${retryAfterSeconds} seconds; don't retry before then.`,
+      },
+    },
+    { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
+  );
 }
 
 /** 403: the token is fine, but this user may not use this company. A JSON-RPC error body, as MCP clients expect. */

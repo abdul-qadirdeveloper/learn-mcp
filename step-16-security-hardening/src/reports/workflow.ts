@@ -1,3 +1,4 @@
+import { errorCode } from "../security/redact";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type WorkflowStepConfig } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 import { databaseUrlFor, placementOf } from "../db/router";
@@ -213,7 +214,7 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
       await step.do("record-failure", DB_STEP, () =>
         this.inCompanyDatabase(p, (db) => stopReport(db, p.tenant.orgId, p.reportId, "failed", reason)),
       );
-      console.error(JSON.stringify({ event: "report_failed", ...idsOf(p), message: error instanceof Error ? error.message : String(error) }));
+      console.error(JSON.stringify({ event: "report_failed", ...idsOf(p), code: errorCode(error) }));
       throw error;
     }
   }
