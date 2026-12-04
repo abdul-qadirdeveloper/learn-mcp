@@ -1,0 +1,67 @@
+Live MCP server: https://learn-mcp-step-17.aqma.workers.dev/mcp
+
+# Step 17 notes: Testing, evals and observability
+
+## Branch and commits
+
+Branch `claude/project-thread-vk8srl`, from main at 7001a62: prompt 1 (copy) b301ac9, prompt 3 (tests) 74fb2cb, prompt 4 (evals) 1343d63, prompt 5 (observability) d25c907, prompt 6 (architecture) e0057d7, prompt 7 (CI and deploy) not committed yet. Prompt 2 was a plan only.
+
+## Infrastructure
+
+Shared, as since 3 December 2026: Hyperdrive `learn-mcp-shared` and `learn-mcp-shared-enterprise` (Neon Production), D1 `learn-mcp-step-14-auth` with the shared `BETTER_AUTH_SECRET`, and step 15's `CONFIG` KV namespace. No new Neon branch, Hyperdrive config or D1 database.
+
+Its own: the Worker `learn-mcp-step-17`; the queues `learn-mcp-step-17-order-imports`, `-order-imports-dlq` and `-events` (created 4 December 2026); the Workflow `learn-mcp-step-17-sales-report`; its own production `CONFIRM_STATE_KEY` (in the git-ignored `.dev.vars.production`). Deployed on 4 December 2026 (version 956ea242) with `npm run deploy -- --secrets-file .dev.vars.production`.
+
+Eval account: `stockroom-eval@example.com`, company `Wo9L7FGcffVLxJLvd6U0m3BxijMqDfo0` on Production, loaded with the demo data and policy set A. Its password is only in the git-ignored `.dev.vars`.
+
+## What changed, prompt by prompt
+
+| Prompt | What was built | Where |
+| --- | --- | --- |
+| 1 | Copied step 16, renamed to step 17, own queues | whole folder |
+| 2 | Test plan: what exists, the gaps, what each layer catches | (in the thread) |
+| 3 | Unit tests for core logic, a tool contract test with a reviewed snapshot of every tool's name, description and annotations, per-user isolation tests (two users, one company), longer timeouts for the Neon tests | `test/unit/`, `test/contract/`, `test/tenancy/per-user.test.ts`, `vitest.config.ts` |
+| 4 | 30 eval prompts with expected tool, arguments and widget; `npm run evals` (choice-only and live through the MCP connector); the manual-pass sheet; the tool set review | `evals/prompts.json`, `scripts/run-evals.mjs`, `evals/manual-pass.md`, `evals/tool-review.md` |
+| 5 | Every tool call logged as one JSON line with `error_type` on failure; Workers Logs and traces on; custom spans for tools, Neon transactions, queue sends and Workflow calls | `src/tools/errors.ts`, `src/security/audit.ts`, `src/observability/spans.ts`, `wrangler.jsonc`, `OBSERVABILITY.md` |
+| 6 | Six architecture rules and a check that enforces five of them (the sixth is in the contract test) | `ARCHITECTURE.md`, `scripts/check-architecture.sh` |
+| 7 | CI on every push: the check, the typecheck, all tests including the cross-tenant suite against two throwaway Postgres servers, the retrieval set; deploy | `.github/workflows/step-17-ci.yml` |
+
+## Test results
+
+- Local, against the Neon dev branch: 44 files, 355 tests pass.
+- CI rehearsed locally before pushing: the same steps against two pgvector containers in Docker, 44 files, 355 tests pass in about 80 seconds. Two things the rehearsal found and the workflow now handles: the owner must not be a superuser (a superuser passes every privilege check, so the RLS-gap test fails), and on Windows `localhost` was 10 times slower than `127.0.0.1`.
+- CI on GitHub: (add the result of the first run after you push, with a screenshot).
+
+## The architecture check catching a driver import
+
+On purpose, I added `import { Client } from "pg";` to `src/tools/list-orders.ts` (not committed), ran `bash scripts/check-architecture.sh`, and it printed:
+
+```
+FAIL [2 the driver only in src/db/client.ts] src/tools/list-orders.ts:1:import { Client } from "pg";
+check-architecture: 1 problem(s). Fix the code, or, if a rule is wrong, change ARCHITECTURE.md and this script in a separate commit first.
+```
+
+It exited with status 1. After undoing the edit it passed again.
+
+## Evals
+
+**No automated run: I have no Claude API credits.** As the step allows (and as in the Quratulain Zero-Cost AI Workflow), a complete manual pass replaces it: all 30 prompts in claude.ai (or Claude Desktop) and in ChatGPT, with first-pass and final results in `evals/manual-pass.md`. `npm run evals` is still written and works up to the paid call: `npm run evals -- --list-tools` signs in with the eval account and lists the 29 tools.
+
+- First pass: claude.ai __/30, ChatGPT __/30.
+- Final, after description changes: claude.ai __/30, ChatGPT __/30.
+- Tool set changes decided (see `evals/tool-review.md`):
+
+## Manual check in Claude and ChatGPT
+
+- [ ] Connected the step 17 server in claude.ai (or Claude Desktop), and tools work
+- [ ] Connected it in ChatGPT, and tools work
+- [ ] A few tool calls from each client, then found their `audit` lines in Workers Logs, a trace with its `tool …` and `db.transaction` spans, and the Worker's metrics (see OBSERVABILITY.md)
+- [ ] Screenshots `claude.png` and `chatgpt.png` (plus more if needed): passing CI, the eval results, and a trace of a tool call
+
+## Reflection
+
+### What I learned:
+
+### What was hard, and how I got past it:
+
+### What I will learn next on my own:

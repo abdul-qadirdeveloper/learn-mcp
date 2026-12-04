@@ -73,6 +73,7 @@ async function accessToken() {
       cookies.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1));
     }
     const text = await res.text();
+    if (res.status === 429) fail(`Sign-in step ${path} was rate limited (429): the server limits sign-ins per address. Wait a minute and run it again.`);
     if (!res.ok) fail(`Sign-in step ${path} failed with ${res.status}. Check EVAL_EMAIL, EVAL_PASSWORD and EVAL_SERVER_URL.`);
     return text ? JSON.parse(text) : {};
   };
@@ -118,7 +119,8 @@ async function listTools(token) {
     } } }),
   });
   const text = await res.text();
-  if (!res.ok) fail(`tools/list failed with ${res.status}.`);
+  // A 503 on the first call usually means Neon was asleep (the tenant lookup timed out): run it again.
+  if (!res.ok) fail(`tools/list failed with ${res.status}.${res.status === 503 ? " The database was probably waking up: run it again in a few seconds." : ""}`);
   const data = text.includes("data:") ? text.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).join("") : text;
   return JSON.parse(data).result.tools;
 }
