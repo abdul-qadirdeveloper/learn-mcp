@@ -14,6 +14,8 @@ import { isEventsQueue } from "./events/publish";
 import { audit } from "./security/audit";
 import { userStateFor } from "./state";
 import { REQUEST_LIMIT } from "./state/user-state";
+import { handleStripeWebhook } from "./billing/webhook";
+import { handleBillingPage } from "./billing/pages";
 
 // Step 11: the Durable Object class must be exported from the Worker's main
 // module, so Cloudflare can find it by the class_name in wrangler.jsonc.
@@ -63,6 +65,14 @@ export default {
     if (request.method === "GET") {
       const authPage = renderAuthPage(pathname);
       if (authPage) return authPage;
+    }
+
+    // Step 20: Stripe's webhook (the only way a plan changes), and the
+    // checkout pages that send an admin to Stripe, outside the chat.
+    if (pathname === "/stripe/webhook") return handleStripeWebhook(request, env);
+    if (pathname.startsWith("/billing/")) {
+      const page = await handleBillingPage(request, env, pathname);
+      if (page) return page;
     }
 
     if (pathname === "/mcp") {

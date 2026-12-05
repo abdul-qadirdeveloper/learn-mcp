@@ -40,7 +40,7 @@
   // types` builds the Env type from this list instead of reading .dev.vars, so
   // CI, which has no .dev.vars, gets the same types as your machine, and local
   // eval-only values (ANTHROPIC_API_KEY, EVAL_*) stay out of Env.
-  "secrets": { "required": ["BETTER_AUTH_SECRET", "CONFIRM_STATE_KEY"] },
+  "secrets": { "required": ["BETTER_AUTH_SECRET", "CONFIRM_STATE_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "BILLING_LINK_SECRET"] },
   // Step 8: Workers AI, for bge-m3 embeddings (@cf/baai/bge-m3, 1,024 numbers per
   // text). The binding needs no key: the Worker's own account pays, within a
   // daily free allowance (see NOTES.md for the cost). It always runs on
@@ -231,7 +231,7 @@
         "EMBEDDINGS": "bge-m3"
       },
       // Staging's own values, from .dev.vars.staging (never committed).
-      "secrets": { "required": ["BETTER_AUTH_SECRET", "CONFIRM_STATE_KEY"] },
+      "secrets": { "required": ["BETTER_AUTH_SECRET", "CONFIRM_STATE_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "BILLING_LINK_SECRET"] },
       "ai": { "binding": "AI", "remote": true },
       "hyperdrive": [
         // Shared by every step's staging (created 2026-12-04): Neon's dev branch

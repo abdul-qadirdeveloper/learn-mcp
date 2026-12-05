@@ -188,7 +188,10 @@ describe.skipIf(!ownerUrl)("data matrix", () => {
       return { truncatable: truncatable.rows, definers: definers.rows, views: views.rows, readable: readable.rows.map((r) => r.table) };
     });
     expect(gaps.truncatable).toEqual([]);
-    expect(gaps.definers).toEqual([]);
+    // Step 20: exactly one, the webhook's narrow lookup (migration 0017). It
+    // returns a single company id for a Checkout session or subscription this
+    // server recorded, and nothing else (test/billing/webhook.test.ts).
+    expect(gaps.definers).toEqual([{ fn: "billing_company_for(text,text)" }]);
     expect(gaps.views).toEqual([]);
     // Plus the tenants catalog (step 7): read only, and only the caller's own row (test/tenancy/router.test.ts).
     expect(gaps.readable).toEqual([...BUSINESS_TABLES.map((t) => `public.${t}`), "public.company_playbooks", "public.company_settings", "public.tenants", "staging.flat_sales"].sort());
@@ -270,8 +273,9 @@ describe.skipIf(!ownerUrl)("data matrix", () => {
       const schema = await call(who, "describe_schema");
       const counts = Object.fromEntries((schema.structuredContent!.tables as { name: string; rowsInYourCompany: number }[]).map((t) => [t.name, t.rowsInYourCompany]));
       // describe_schema covers the five sales tables; the policy tables (step 8) are reached through the search tools,
-      // the import tables (step 12) through get_import_status, and reports (step 13) through get_report_status.
-      const salesTruth = Object.fromEntries(Object.entries(truth[who]).filter(([table]) => !table.startsWith("policy_") && !table.startsWith("import") && table !== "reports" && !table.endsWith("events")));
+      // the import tables (step 12) through get_import_status, reports (step 13) through get_report_status,
+      // and the billing tables (step 20) through get_my_plan.
+      const salesTruth = Object.fromEntries(Object.entries(truth[who]).filter(([table]) => !table.startsWith("policy_") && !table.startsWith("import") && table !== "reports" && !table.endsWith("events") && table !== "company_plans" && !table.startsWith("billing_")));
       expect(counts).toEqual(salesTruth);
 
       const orders = await call(who, "list_orders", { limit: 50 });

@@ -37,7 +37,8 @@
     "eval:dashboard": "node scripts/eval-dashboard.mjs",
     "check:architecture": "bash scripts/check-architecture.sh",
     "build:widgets": "node scripts/build-widgets.mjs",
-    "widgets:preview": "npm run build:widgets && vite --config preview/vite.config.mjs"
+    "widgets:preview": "npm run build:widgets && vite --config preview/vite.config.mjs",
+    "stripe:setup": "node scripts/stripe-setup.mjs"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",
@@ -53,6 +54,7 @@
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "stripe": "23.2.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

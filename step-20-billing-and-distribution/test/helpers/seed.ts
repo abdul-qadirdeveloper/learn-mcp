@@ -8,7 +8,7 @@ import { withDb } from "../../src/db/client";
 // (with embeddings), under the same forced row-level security, and step 12 the
 // order imports and their rows (the demo company has none, so seeding copies none),
 // and step 13 the sales reports (none for the demo company either).
-export const BUSINESS_TABLES = ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "imports", "import_rows", "reports", "events", "threshold_events"] as const;
+export const BUSINESS_TABLES = ["categories", "products", "customers", "orders", "order_items", "policy_documents", "policy_passages", "imports", "import_rows", "reports", "events", "threshold_events", "company_plans", "billing_checkout_sessions", "billing_events"] as const;
 export type BusinessTable = (typeof BUSINESS_TABLES)[number];
 
 const COLUMNS: Record<BusinessTable, string> = {
@@ -25,6 +25,10 @@ const COLUMNS: Record<BusinessTable, string> = {
   // Step 15: the outbox (the demo company has no events, so seeding copies none).
   events: "event_id, name, data, occurred_at, user_id, request_id, published_at",
   threshold_events: "month, threshold, event_id",
+  // Step 20: billing (the demo company never paid, so seeding copies none).
+  company_plans: "plan, status, last_event_at",
+  billing_checkout_sessions: "session_id, plan, created_by",
+  billing_events: "event_id, type, stripe_created_at, applied",
 };
 
 /** Copies the demo company's sales into `orgId` (parents first), like scripts/seed-company.mjs. */

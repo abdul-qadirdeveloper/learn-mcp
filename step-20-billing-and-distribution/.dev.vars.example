@@ -16,3 +16,12 @@ EVAL_SERVER_URL=https://learn-mcp-step-20.<your-subdomain>.workers.dev
 # A dedicated eval account on that server, never your own.
 EVAL_EMAIL=
 EVAL_PASSWORD=
+# Step 20: Stripe, in TEST MODE ONLY (the server refuses a live key).
+# Stripe dashboard, Test mode, Developers, API keys: the secret key (sk_test_...).
+STRIPE_SECRET_KEY=sk_test_replace-me
+# The webhook endpoint's signing secret (whsec_...). npm run stripe:setup prints
+# it when it creates the endpoint; for local testing, `stripe listen` prints one.
+STRIPE_WEBHOOK_SECRET=whsec_replace-me
+# Seals the upgrade links the server hands out (at least 32 characters; generate
+# it like BETTER_AUTH_SECRET, with a different value).
+BILLING_LINK_SECRET=replace-with-a-third-long-random-secret

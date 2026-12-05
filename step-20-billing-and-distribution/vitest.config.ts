@@ -54,6 +54,11 @@ export default defineConfig({
           BETTER_AUTH_SECRET: "test-only-secret-not-used-anywhere-else-0123456789",
           // Step 16: the key that seals confirmations (src/security/confirmations.ts).
           CONFIRM_STATE_KEY: "test-only-confirmation-key-0123456789-abcdefghij",
+          // Step 20: fake Stripe values. The tests sign their own webhook events
+          // with this secret and never call Stripe's API.
+          STRIPE_SECRET_KEY: "sk_test_not_a_real_key_tests_never_call_stripe",
+          STRIPE_WEBHOOK_SECRET: "whsec_test_only_webhook_secret_0123456789",
+          BILLING_LINK_SECRET: "test-only-billing-link-secret-0123456789-abcdef",
           TEST_OWNER_DATABASE_URL: neonReady ? ownerUrl! : "",
           TEST_ENTERPRISE_OWNER_DATABASE_URL: enterpriseReady ? enterpriseOwnerUrl! : "",
           // Step 8: the deterministic test embedder, so tests never call Workers AI.
