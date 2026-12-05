@@ -11,10 +11,11 @@ import { signIn } from "../helpers/sign-in";
 type JsonSchema = { type?: string; properties?: Record<string, JsonSchema>; items?: JsonSchema; anyOf?: JsonSchema[]; oneOf?: JsonSchema[] };
 type Tool = {
   name: string;
+  title?: string;
   description?: string;
   inputSchema: JsonSchema;
   outputSchema?: JsonSchema;
-  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
+  annotations?: { title?: string; readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
 };
 
 let tools: Tool[] = [];
