@@ -2,7 +2,7 @@
 
 Newest first. Each entry says what changed, for whom, and what a client must do. See RELEASE.md.
 
-## 0.21.0 (unreleased)
+## 0.21.0 (2026-12-05, production version db7342f6, staging 7ea0e403)
 
 - The first release of **Stockroom Inventory**, Stockroom's second product, built as the step 21 capstone on a clean copy of step 20's foundations (sign-in, tenants, confirmations, audit, rate limits, widget build). The sales tools are gone from this server; the sales assistant stays at `learn-mcp-step-20`.
 - 26 tools: products and stock levels, stock movements with idempotency keys, suppliers, purchase orders (submit, approve within a per-company limit, mark sent, receive, cancel), settings, and company members. Staff and manager roles.
