@@ -37,7 +37,7 @@ What went wrong, and what I changed:
 - **D02 (Claude), "Compare November with October":** Claude showed October's numbers until I asked for the comparison. The KPI tool's description now says to call it once with the later period, because the earlier one is compared automatically.
 - **D01 (ChatGPT), "How did we do last month?":** ChatGPT drew its own widget of the numbers next to the KPI card until I told it not to. The KPI tool's text answer now says the user already sees the numbers in the card, so the model answers in a sentence instead of drawing them again.
 
-These fixes are in the code. Production still runs d94adf83 until I redeploy, and I will rerun D01, D02 and D11 after that.
+These fixes went live in version a17a76e8 (redeployed 5 December 2026). Rerun of D01, D02 and D11 after the fix: (add my results)
 
 ## Where generative UI worked well
 
