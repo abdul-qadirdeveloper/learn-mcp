@@ -72,3 +72,19 @@ export const confirmationNeeded = errorResult(
 );
 
 export const kpis = { stock_value: 2618.4, products: 8, low_stock: 2, open_pos: 4, open_po_value: 2716, awaiting_approval: 2, overdue_pos: 1, received_this_month: 421.2 };
+
+export const draft = {
+  has_draft: true, supplier: "PackRight Paper Co", total: 540, updated_at: "2026-12-06T08:30:00.000Z",
+  lines: [
+    { sku: "CUP-12OZ", name: "Paper cup 12 oz (sleeve of 50)", unit: "sleeve", quantity: 60, unit_cost: 6.9, line_total: 414 },
+    { sku: "LID-12OZ", name: "Cup lid 12 oz (sleeve of 50)", unit: "sleeve", quantity: 30, unit_cost: 4.2, line_total: 126 },
+  ],
+};
+export const submittedFromDraft = {
+  ...poSubmitted, po: "PO-6", po_number: 6, supplier: "PackRight Paper Co", total: 540, lines: 2, notes: "", created_at: new Date().toISOString(),
+  items: draft.lines, already_submitted: false,
+};
+export const discardNeeded = errorResult(
+  "Confirmation needed: nothing has been done yet. This discards your PO draft for PackRight Paper Co with 2 line(s) (60 x CUP-12OZ, 30 x LID-12OZ) without saving it. This can't be undone. " +
+    "Show the user exactly this and ask them to type the word DISCARD to confirm. (…)\n\nconfirmation_token: sample-token",
+);

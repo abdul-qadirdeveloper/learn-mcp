@@ -46,6 +46,20 @@ exports[`tool contract > names, descriptions and annotations match the reviewed 
       "openWorldHint": false,
       "readOnlyHint": false,
     },
+    "description": "Build a purchase order over several messages without saving it yet: set the supplier and products with their quantities on the signed-in user's PO draft (creating it if needed). Each quantity is the line's new TOTAL, not an amount to add; 0 removes the line. SKUs and the supplier are checked against the company's catalog right away. A draft is for one supplier: to order from another, submit or clear this one first. Nothing is ordered until submit_po_draft. The reorder form (open_reorder_form) calls this when the user presses Add to PO draft.",
+    "inputs": [
+      "lines",
+      "supplier",
+    ],
+    "name": "add_to_po_draft",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
     "description": "Approve one of the signed-in company's submitted purchase orders, which commits the company to spending its total. Staff may approve a PO at or below the company's approval limit (get_inventory_settings); above it, only a manager. The user is asked to confirm by typing the PO's number (e.g. PO-12); if this answers "Confirmation needed", follow its instructions. The result shows as a PO CARD (in apps that show widgets). After approval, someone sends the PO to the supplier and calls mark_po_sent.",
     "inputs": [
       "confirm_text",
@@ -68,6 +82,20 @@ exports[`tool contract > names, descriptions and annotations match the reviewed 
       "po_number",
     ],
     "name": "cancel_purchase_order",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Throw away the signed-in user's PO draft without saving it. Only when the user asks to discard or start over; it can't be undone, and saved POs are never affected. The user is asked to confirm by typing DISCARD; if this answers "Confirmation needed", follow its instructions.",
+    "inputs": [
+      "confirm_text",
+      "confirmation_token",
+    ],
+    "name": "clear_po_draft",
   },
   {
     "annotations": {
@@ -218,7 +246,7 @@ exports[`tool contract > names, descriptions and annotations match the reviewed 
       "openWorldHint": false,
       "readOnlyHint": false,
     },
-    "description": "Record that an approved purchase order was sent to its supplier (by email or phone, outside this app: the app sends nothing). Sets the expected delivery date to today plus the supplier's lead time. Calling it again for a PO already sent changes nothing. The result shows as a PO CARD (in apps that show widgets).",
+    "description": "Record that an approved purchase order was sent to its supplier (by email or phone, outside this app: the app sends nothing). Sets the expected delivery date to today plus the supplier's lead time, and starts watching for the delivery: if it hasn't been received by then, a reminder is recorded on the PO every 2 days, at most 3 times, and then it is flagged overdue. Calling it again for a PO already sent changes nothing. The result shows as a PO CARD (in apps that show widgets).",
     "inputs": [
       "po_number",
     ],
@@ -270,6 +298,19 @@ exports[`tool contract > names, descriptions and annotations match the reviewed 
   },
   {
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Take products off the signed-in user's PO draft by SKU (SKUs not in the draft are ignored). The rest of the draft stays as it is.",
+    "inputs": [
+      "skus",
+    ],
+    "name": "remove_from_po_draft",
+  },
+  {
+    "annotations": {
       "destructiveHint": true,
       "idempotentHint": true,
       "openWorldHint": false,
@@ -297,6 +338,28 @@ exports[`tool contract > names, descriptions and annotations match the reviewed 
       "confirmation_token",
     ],
     "name": "set_approval_limit",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Save the signed-in user's PO draft as a purchase order (status submitted, each line at the product's current cost) and clear the draft, shown as a PO CARD (in apps that show widgets). Call it only when the user clearly asks to submit, after they have seen the draft (view_po_draft). The draft needs a supplier and at least one line. Safe to retry: a draft is never saved twice. Next, someone approves it (approve_purchase_order).",
+    "inputs": [],
+    "name": "submit_po_draft",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Show the signed-in user's PO draft as a PO CARD (in apps that show widgets): supplier, products, quantities and an estimate at today's costs, with Submit and Discard buttons. Use before submit_po_draft to check the draft with the user, or when they ask what is in it.",
+    "inputs": [],
+    "name": "view_po_draft",
   },
 ]
 `;

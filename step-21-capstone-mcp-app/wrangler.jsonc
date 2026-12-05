@@ -61,6 +61,13 @@
   // new_sqlite_classes gives each object its own SQLite storage (the only
   // backend on the Free plan). Never edit an applied migration: add a new tag.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserState"] }],
+  // NOTES.md extra 2: a Cloudflare Workflow, defined in THIS Worker
+  // (src/inventory/delivery-workflow.ts, exported from src/index.ts). mark_po_sent
+  // starts one run per PO; it sleeps until the expected date, then records up to
+  // 3 reminders 2 days apart and flags the PO overdue. No cron trigger needed.
+  "workflows": [
+    { "name": "learn-mcp-step-21-deliveries", "binding": "DELIVERIES", "class_name": "DeliveryWorkflow" }
+  ],
   // D1 holds auth data only (users, sessions, companies, OAuth clients and tokens).
   // Business data never goes here: it is in Neon.
   "d1_databases": [
@@ -102,6 +109,10 @@
       "durable_objects": {
         "bindings": [{ "name": "USER_STATE", "class_name": "UserState" }]
       },
+      // Its own Workflow, so staging runs never touch production's.
+      "workflows": [
+        { "name": "learn-mcp-step-21-staging-deliveries", "binding": "DELIVERIES", "class_name": "DeliveryWorkflow" }
+      ],
       "d1_databases": [
         {
           "binding": "DB",

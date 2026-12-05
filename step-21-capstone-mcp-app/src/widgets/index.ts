@@ -51,7 +51,7 @@ export const WIDGETS = {
     kind: "PO CARD",
     title: "Purchase order card",
     description:
-      "PO CARD: one purchase order with its lines, total, status, dates, reminders and notes, and buttons for its next step: approve (typed confirmation), mark sent, receive delivery or cancel (get_purchase_order and every tool that changes a PO). Use for one PO. For a list of POs answer in text from list_purchase_orders; for totals use the KPI DASHBOARD.",
+      "PO CARD: one purchase order with its lines, total, status, dates, reminders and notes, and buttons for its next step: approve (typed confirmation), mark sent, receive delivery or cancel (get_purchase_order and every tool that changes a PO). It also shows the user's PO draft, not yet a PO, with Submit and Discard (view_po_draft, submit_po_draft). Use for one PO or the draft. For a list of POs answer in text from list_purchase_orders; for totals use the KPI DASHBOARD.",
     html: poCardHtml,
   },
   kpiDashboard: {

@@ -17,5 +17,17 @@ export type ServiceIdentity = {
   may: readonly string[];
 };
 
-// Stockroom Inventory's one service identity, the PO delivery Workflow's
-// reminders (NOTES.md extra 2), is added here with the Workflow (prompt 6).
+/**
+ * Stockroom Inventory's one service identity: the PO delivery Workflow
+ * (src/inventory/delivery-workflow.ts, NOTES.md extra 2). It acts long after
+ * the person who marked the PO sent, so it acts as itself, not as them, and
+ * it may change only a PO's reminder fields, never its status, lines or money.
+ */
+export const DELIVERY_REMINDERS: ServiceIdentity = {
+  id: "service:delivery-reminders",
+  may: [
+    "read one sent PO's status, in that PO's company",
+    "record a reminder on it (reminders_sent, last_reminded_at) while it is still sent",
+    "flag it overdue after the third reminder, while it is still sent",
+  ],
+};

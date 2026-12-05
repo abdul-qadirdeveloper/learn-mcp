@@ -13,7 +13,7 @@ import poCardHtml from "../dist/widgets/po-card.html?raw";
 import reorderFormHtml from "../dist/widgets/reorder-form.html?raw";
 import stockTableHtml from "../dist/widgets/stock-table.html?raw";
 import {
-  confirmationNeeded, draftFor, errorResult, kpis, poOverdue, poSubmitted, reorderForm, result, stockLow, stockPage1, stockPage2,
+  confirmationNeeded, discardNeeded, draft, draftFor, submittedFromDraft, errorResult, kpis, poOverdue, poSubmitted, reorderForm, result, stockLow, stockPage1, stockPage2,
 } from "./samples";
 
 type Scenario = {
@@ -70,6 +70,18 @@ const scenarios: Record<string, Scenario> = {
       name === "receive_delivery"
         ? result({ ...poOverdue, status: "received", overdue: false, received_at: new Date().toISOString() })
         : errorResult(`No sample for ${name}.`),
+  },
+  poDraft: {
+    label: "PO card: the user's PO draft (Submit, Discard)",
+    html: poCardHtml,
+    tool: "view_po_draft",
+    input: {},
+    result: result(draft),
+    callTool: (name, args) => {
+      if (name === "submit_po_draft") return result(submittedFromDraft);
+      if (name === "clear_po_draft") return args.confirmation_token ? result({ cleared: true }) : discardNeeded;
+      return errorResult(`No sample for ${name}.`);
+    },
   },
   kpis: {
     label: "KPI dashboard",

@@ -38,6 +38,16 @@ export type PoDetail = {
   items: { sku: string; name: string; unit: string; quantity: number; unit_cost: number; line_total: number }[];
 };
 
+/** view_po_draft's and add_to_po_draft's structuredContent: the user's PO draft, not yet a PO. */
+export type DraftView = {
+  has_draft: boolean;
+  supplier: string | null;
+  lines: { sku: string; name: string; unit: string; quantity: number; unit_cost: number; line_total: number }[];
+  total: number;
+  updated_at: string | null;
+};
+export const isDraft = (v: unknown): v is DraftView => typeof v === "object" && v !== null && "has_draft" in v;
+
 /** The answer a tool gives when the user must confirm first (src/security/confirmations.ts), or null. */
 export function confirmationIn(text: string | null): { token: string } | null {
   if (!text?.startsWith("Confirmation needed")) return null;

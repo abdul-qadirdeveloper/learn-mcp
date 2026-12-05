@@ -21,6 +21,9 @@ import { registerListPurchaseOrders } from "./tools/list-purchase-orders";
 import { registerListSuppliers } from "./tools/list-suppliers";
 import { registerMarkPoSent } from "./tools/mark-po-sent";
 import { registerOpenReorderForm } from "./tools/open-reorder-form";
+import { registerPoDraftTools } from "./tools/po-draft";
+import { registerInventoryResources } from "./tools/inventory-resources";
+import { registerWeeklyStockCheckPrompt } from "./tools/weekly-stock-check";
 import { registerReceiveDelivery } from "./tools/receive-delivery";
 import { registerRecordStockMovement } from "./tools/record-stock-movement";
 
@@ -73,16 +76,22 @@ export function createServer(tenant: TenantContext): McpServer {
   registerGetInventorySettings(server, databaseUrl, tenant);
   // The reorder form: reading only; its button calls add_to_po_draft.
   registerOpenReorderForm(server, databaseUrl, tenant);
+  // NOTES.md extra 1: the PO draft, in the user's own Durable Object, then submitted as a PO.
+  registerPoDraftTools(server, databaseUrl, tenant, confirmations);
   // Stock changes and a PO's life: approve (confirmed), sent, received, cancelled (managers, confirmed).
   registerRecordStockMovement(server, databaseUrl, tenant);
   registerApprovePurchaseOrder(server, databaseUrl, tenant, confirmations);
-  registerMarkPoSent(server, databaseUrl, tenant);
+  registerMarkPoSent(server, databaseUrl, tenant, env.DELIVERIES);
   registerReceiveDelivery(server, databaseUrl, tenant);
   registerCancelPurchaseOrder(server, databaseUrl, tenant, confirmations);
   // Managers only: the catalog, suppliers and the approval limit.
   registerAddSupplier(server, databaseUrl, tenant);
   registerAddProduct(server, databaseUrl, tenant);
   registerSetApprovalLimit(server, databaseUrl, tenant, confirmations);
+
+  // NOTES.md extra 3: the catalog and supplier terms as resources, and the weekly stock check prompt.
+  registerInventoryResources(server, databaseUrl, tenant);
+  registerWeeklyStockCheckPrompt(server);
 
   // The four screens (MCP Apps widgets), served as ui:// resources (src/widgets/).
   registerWidgetResources(server);

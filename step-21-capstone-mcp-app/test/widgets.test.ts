@@ -26,6 +26,9 @@ const LINKS: Record<string, keyof typeof WIDGETS> = {
   receive_delivery: "poCard",
   cancel_purchase_order: "poCard",
   get_inventory_kpis: "kpiDashboard",
+  // NOTES.md extra 1: the PO draft shows in the PO card, and submitting it answers with the new PO.
+  view_po_draft: "poCard",
+  submit_po_draft: "poCard",
 };
 
 describe("tool to screen links", () => {

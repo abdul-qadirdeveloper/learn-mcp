@@ -83,6 +83,7 @@ const CONFIRM_WITH: Record<string, (args: Record<string, unknown>) => string> = 
   approve_purchase_order: (args) => `PO-${String(args.po_number)}`,
   cancel_purchase_order: (args) => `PO-${String(args.po_number)}`,
   set_approval_limit: (args) => Number(args.approval_limit).toFixed(2),
+  clear_po_draft: () => "DISCARD",
 };
 
 /** The confirmation_token in a "Confirmation needed" answer, or null if the answer isn't one. */
