@@ -20,7 +20,7 @@ export type AuditOutcome =
   | "ok" // the tool did what was asked
   | "error" // the tool answered with an error the model can act on (bad input, not found, refused by role)
   | "confirmation_needed" // a destructive tool asked the user to confirm (form or two-call)
-  | "task" // started as a task (generate_sales_report)
+  | "task" // started as an MCP Task (kept for the vocabulary; Inventory has no task tools)
   | "failed" // an unexpected failure (the database down)
   | "rate_limited"
   | "forbidden" // refused before the tool ran: no membership, or a missing scope

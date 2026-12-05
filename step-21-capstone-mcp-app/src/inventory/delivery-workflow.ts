@@ -3,6 +3,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 import { z } from "zod";
 import { databaseUrlFor } from "../db/router";
 import { forTenant } from "../db/tenant";
+import { withSpan } from "../observability/spans";
 import { DELIVERY_REMINDERS } from "../security/service-identities";
 import { isTenantEnvelope, tenantEnvelope, type TenantContext } from "../tenant";
 import type { PoStatus } from "./store";
@@ -104,11 +105,11 @@ export class DeliveryWorkflow extends WorkflowEntrypoint<Env, unknown> {
     const ahead = await step.do("plan-wait", () => Promise.resolve(startAt.getTime() > Date.now()));
     if (ahead) await step.sleepUntil("wait-for-expected-date", startAt);
     for (let n = 1; n <= MAX_REMINDERS; n++) {
-      const status = await step.do(`reminder-${n}`, DB_STEP, () => this.remind(p, n));
+      const status = await step.do(`reminder-${n}`, DB_STEP, () => traced(`reminder-${n}`, p, () => this.remind(p, n)));
       if (status !== "sent") return { status: "closed", poNumber: p.poNumber, reminders: n - 1 };
       await step.sleep(`wait-after-reminder-${n}`, REMINDER_GAP);
     }
-    const status = await step.do("flag-overdue", DB_STEP, () => this.flagOverdue(p));
+    const status = await step.do("flag-overdue", DB_STEP, () => traced("flag-overdue", p, () => this.flagOverdue(p)));
     return { status: status === "sent" ? "overdue" : "closed", poNumber: p.poNumber, reminders: MAX_REMINDERS };
   }
 
@@ -143,6 +144,15 @@ export class DeliveryWorkflow extends WorkflowEntrypoint<Env, unknown> {
       return po?.status ?? "missing";
     });
   }
+}
+
+/**
+ * One span per Workflow step that touches the database, so a trace shows
+ * "workflow delivery reminder-2 > db.transaction" and how long each took.
+ * Ids only, like every span (src/observability/spans.ts).
+ */
+function traced<T>(stepName: string, p: DeliveryParams, work: () => Promise<T>): Promise<T> {
+  return withSpan(`workflow delivery ${stepName}`, { "stockroom.by": DELIVERY_REMINDERS.id, "stockroom.org_id": p.tenant.orgId, "stockroom.request_id": p.tenant.requestId, "stockroom.po_number": p.poNumber }, work);
 }
 
 /** Who and what, never the PO's contents; `by` says it was the service, not a person. */

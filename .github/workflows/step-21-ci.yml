@@ -1,0 +1,141 @@
+# Step 21: CI/CD for step-21-capstone-mcp-app, Stockroom Inventory (DEPLOYMENT.md).
+#
+#   every push and pull request   ->  test
+#   a merge (push) to main        ->  test -> deploy-staging -> deploy-production
+#                                                              (waits for your approval)
+#
+# test               architecture check, typecheck, and every test (unit,
+#                    contract, integration, security and the cross-tenant suite)
+#                    against a throwaway Postgres set up like a Neon branch.
+#                    Nothing deploys unless this passes.
+# deploy-staging     deploys learn-mcp-step-21-staging.
+# deploy-production  deploys learn-mcp-step-21. Its GitHub environment,
+#                    "production", has you as a required reviewer, so the job
+#                    waits until you press "Approve and deploy". Before you do,
+#                    run the smoke prompts of evals/inventory-prompts.md on
+#                    staging: with the Anthropic API key off, there is no
+#                    automated eval gate in this step.
+#
+# Secrets (GitHub: Settings > Secrets and variables > Actions, never in the repo):
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   deploys (staging and production)
+# The Worker's own secrets (BETTER_AUTH_SECRET, CONFIRM_STATE_KEY) are already
+# on each Worker (--secrets-file) and are never sent from CI.
+#
+# Neon migrations are NOT run here: they stay a reviewed, manual step
+# (npm run db:migrate, then db:migrate:production) and only ever add, because
+# steps 04 to 20 read the same Production branch. Sign-in (D1) migrations aren't
+# run either: the shared learn-mcp-step-14-auth database is already migrated,
+# and step 21 adds no D1 migration of its own.
+name: step-21 CI/CD
+
+on:
+  push:
+    paths: ["step-21-capstone-mcp-app/**", ".github/workflows/step-21-ci.yml"]
+  pull_request:
+    paths: ["step-21-capstone-mcp-app/**", ".github/workflows/step-21-ci.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: step-21-capstone-mcp-app
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        # pgvector, because the earlier sales migrations (0009, 0010) still run
+        # before 0018: CI builds the same schema as the shared Neon branches.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+
+      - name: Architecture check
+        run: bash scripts/check-architecture.sh
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # The server looks like a Neon branch (neondb owned by a non-superuser
+      # neondb_owner), so the row-level security tests mean something.
+      - name: Set up the CI database
+        env:
+          PGPASSWORD: ci-only-password
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+            -c "create role neondb_owner login password 'ci-only-password' createrole createdb bypassrls" \
+            -c "create database neondb owner neondb_owner"
+          psql -h localhost -U postgres -d neondb -v ON_ERROR_STOP=1 -c "create extension vector"
+          echo "DATABASE_URL=postgresql://neondb_owner:ci-only-password@127.0.0.1:5432/neondb" > .env
+          npm run db:migrate
+          npm run db:app-role
+
+      - name: Tests (unit, contract, integration, security, cross-tenant)
+        run: npm test
+
+  deploy-staging:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: https://learn-mcp-step-21-staging.aqma.workers.dev/mcp
+    # One release at a time: a second merge waits instead of racing this one.
+    concurrency: step-21-staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - name: Deploy to staging
+        # The commit is the version's message, so `wrangler deployments list`
+        # and a rollback show which commit each version came from.
+        run: npm run deploy:staging -- --message "${GITHUB_SHA::7}"
+
+  deploy-production:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The manual approval: this environment has a required reviewer (you), so
+    # GitHub pauses here until you approve, after the smoke prompts on staging.
+    environment:
+      name: production
+      url: https://learn-mcp-step-21.aqma.workers.dev/mcp
+    concurrency: step-21-production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - name: Deploy to production
+        run: npm run deploy:production -- --message "${GITHUB_SHA::7}"

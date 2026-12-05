@@ -1,24 +1,12 @@
-# Changelog: learn-mcp-step-21
+# Changelog: Stockroom Inventory (learn-mcp-step-21)
 
 Newest first. Each entry says what changed, for whom, and what a client must do. See RELEASE.md.
 
-## 0.20.0 (unreleased)
+## 0.21.0 (unreleased)
 
-- Step 20 starts as a copy of step 19 (0.19.0), deployed as `learn-mcp-step-21` with a staging copy at `learn-mcp-step-21-staging`.
-- Clients: connect to the new URL `https://learn-mcp-step-21.aqma.workers.dev/mcp` (a new connector; tokens for earlier steps do not work here).
-
-## 0.19.0 (unreleased)
-
-- Step 19 starts as a copy of step 18 (0.18.0), deployed as `learn-mcp-step-19` with a staging copy at `learn-mcp-step-19-staging`.
-- Clients: connect to the new URL `https://learn-mcp-step-19.aqma.workers.dev/mcp` (a new connector; tokens for earlier steps do not work here).
-- The intent-driven dashboard (DASHBOARD.md): one widget library of five kinds (KPI card, chart, table, form, report) with shared components and theming.
-- New tool `get_sales_kpis` (read-only): a period's revenue, orders, units and average order value with their change, shown as the new KPI card.
-- `answer_business_question` now shows its answer as a results table and returns `columns` (an added field; existing fields unchanged).
-- Skill `monthly-sales-review` 1.2.0: KPI card, then chart, then table.
-- No database migration: steps 04 to 18 on the shared Production branch are unaffected.
-
-## 0.18.0 (2026-12-04)
-
-- Step 18's first release: the step 17 server (29 tools, 4 widgets) deployed as `learn-mcp-step-18`, with a staging copy at `learn-mcp-step-18-staging`.
-- Queue consumers now route by the end of the queue name, so staging's prefixed queues work.
-- Clients: connect to the new URL `https://learn-mcp-step-18.aqma.workers.dev/mcp` (a new connector; tokens for earlier steps don't work here because the audience is this URL).
+- The first release of **Stockroom Inventory**, Stockroom's second product, built as the step 21 capstone on a clean copy of step 20's foundations (sign-in, tenants, confirmations, audit, rate limits, widget build). The sales tools are gone from this server; the sales assistant stays at `learn-mcp-step-20`.
+- 26 tools: products and stock levels, stock movements with idempotency keys, suppliers, purchase orders (submit, approve within a per-company limit, mark sent, receive, cancel), settings, and company members. Staff and manager roles.
+- Four screens (MCP Apps): stock table, reorder form, PO card (also the PO draft) and KPI dashboard.
+- Extras (NOTES.md): a per-user PO draft in a Durable Object; delivery reminders in a Cloudflare Workflow (three reminders two days apart after the expected date, then overdue); resources (`inventory://catalog`, supplier terms) and the `weekly_stock_check` prompt.
+- Database: migration 0018 adds the `inv_` tables, a view, row-level security and grants. It changes no sales table, so steps 04 to 20 are unaffected.
+- Clients: connect to `https://learn-mcp-step-21.aqma.workers.dev/mcp` as a new connector (tokens for earlier steps don't work here, because the audience is this URL). Staging: `https://learn-mcp-step-21-staging.aqma.workers.dev/mcp`.

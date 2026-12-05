@@ -28,7 +28,7 @@ export function toolError(message: string): CallToolResult {
 export function withErrorHandling<Args, Ctx = unknown>(
   toolName: string,
   // Step 14: the handler also gets the request context (ctx), which
-  // generate_sales_report reads to see whether the client supports Tasks.
+  // a tool can read to see what the client supports.
   // Step 16: or input_required, when a destructive tool asks the user to confirm.
   handler: (args: Args, ctx?: Ctx) => Promise<CallToolResult | InputRequiredResult>,
   options: { writes?: boolean; scope?: StockroomScope; tenant?: TenantContext; checkWith?: string } = {},

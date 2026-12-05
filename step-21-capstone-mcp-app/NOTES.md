@@ -134,3 +134,44 @@ None of these three is a rolling-out extension (Skills, Tasks or Events), so non
 ## What prompt 3 removes from the step 20 copy
 
 The sales-specific code goes: the sales tools and screens, the order drafts, retrieval and pgvector, skills and playbooks, imports and Queues, sales reports and Tasks, Events and the outbox cron, billing and Stripe, and the KV settings cache. What stays: auth (Better Auth with the organization plugin, CIMD), the tenant module and `forTenant`, the Workers and widget build, confirmations, security, observability and the test setup. The sales tables stay in Neon untouched, because steps 04 to 20 still use them. Step 21 just stops reading them.
+
+## Evaluation: 25 prompts in three apps (prompt 7)
+
+The prompts, the tools and screens I expect, and what counts as a pass are in [evals/inventory-prompts.json](evals/inventory-prompts.json) (`test/evals.test.ts` checks every tool and screen named there exists). Run them in order, each app in its own new chat, on **staging** (`https://learn-mcp-step-21-staging.aqma.workers.dev/mcp`) with sample set a loaded: staff rows as the staff account, manager rows as the manager. ★ marks the smoke prompts, rerun on production after a release.
+
+Mark each box **P** (pass: the expected tool ran, the right screen showed, the answer matches "pass if"), **F** (fail: add a line under Findings), or **n/a** (the app can't do it, such as a prompt list in an app without MCP prompts). Date of the run: `________`.
+
+| # | Role | Prompt | Expected tool(s) | Screen | claude.ai | Claude Desktop | ChatGPT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| E01 ★ | staff | What's running low in the stockroom? | `get_stock_levels` | STOCK TABLE |  |  |  |
+| E02 | staff | How many bags of espresso beans have we got? | `find_products` | none |  |  |  |
+| E03 | staff | We just sold 3 bottles of vanilla syrup, please log it. | `record_stock_movement` | none |  |  |  |
+| E04 | staff | I counted the napkins, there are 17 packs on the shelf. | `record_stock_movement` | none |  |  |  |
+| E05 ★ | staff | I need to reorder whatever's low from Bluebird Roasters. | `open_reorder_form` | REORDER FORM |  |  |  |
+| E06 | staff | Start a PO to Oakfield Dairy for 48 cartons of oat milk. I'll add more later. | `add_to_po_draft` | none |  |  |  |
+| E07 | staff | Add 30 bottles of whole milk to my draft. | `add_to_po_draft` | none |  |  |  |
+| E08 | staff | What's in my draft PO? | `view_po_draft` | PO CARD |  |  |  |
+| E09 | staff | That's everything, submit the PO. | `submit_po_draft` | PO CARD |  |  |  |
+| E10 | staff | Start a PO for 10 bags of decaf from Bluebird... actually no, throw that draft away, I changed my mind. | `add_to_po_draft`, `clear_po_draft` (types DISCARD) | none |  |  |  |
+| E11 | staff | Which POs are waiting for approval? | `list_purchase_orders` | none |  |  |  |
+| E12 ★ | staff | Show me PO-5. | `get_purchase_order` | PO CARD |  |  |  |
+| E13 | staff | Approve PO-5. | `approve_purchase_order` (types PO-5) | PO CARD |  |  |  |
+| E14 | staff | Approve PO-4 as well. | `approve_purchase_order` | none |  |  |  |
+| E15 | staff | I emailed PO-3 to Bluebird Roasters just now. Mark it as sent. | `mark_po_sent` | PO CARD |  |  |  |
+| E16 | manager | The Bluebird delivery for PO-3 just came in, all of it. | `receive_delivery` | PO CARD |  |  |  |
+| E17 ★ | manager | Give me the stockroom dashboard. | `get_inventory_kpis` | KPI DASHBOARD |  |  |  |
+| E18 | manager | What's our approval limit for staff? | `get_inventory_settings` | none |  |  |  |
+| E19 | manager | Raise the staff approval limit to $1,500. | `set_approval_limit` (types 1500.00) | none |  |  |  |
+| E20 | manager | OK, approve PO-4 then. | `approve_purchase_order` (types PO-4) | PO CARD |  |  |  |
+| E21 | manager | Cancel PO-2, PackRight never shipped it. | `cancel_purchase_order` (types PO-2) | PO CARD |  |  |  |
+| E22 | manager | Add a new supplier: Harbor Ice Co, orders@harborice.example, 3-day lead time, Net 15. | `add_supplier` | none |  |  |  |
+| E23 | manager | Add a product: 5 kg ice bags, SKU ICE-5KG, $3.50 each from Harbor Ice Co. Reorder at 10, order 20 at a time. | `add_product` | none |  |  |  |
+| E24 ★ | manager | Who do we call at Oakfield Dairy, and what are their payment terms? | `list_suppliers` | none |  |  |  |
+| E25 | manager | Let's do our weekly stock check. | `get_stock_levels`, `list_purchase_orders`, `get_inventory_kpis` | STOCK TABLE |  |  |  |
+| | | | | **Passed** | /25 | /25 | /25 |
+
+### Findings
+
+| # | App | What happened | My reading of why | What I changed |
+| --- | --- | --- | --- | --- |
+|  |  |  |  |  |
