@@ -9,7 +9,7 @@ Step 21, prompt 7. The same server behaves differently in each AI app, so each a
 
 **How to mark a box.** `[x]` when the expected tool ran and the answer is right (and the screen, where one is listed). If it fails, write `FAIL` and add a row under **Failures**. Start a **new chat** for each section.
 
-**Accounts and data.** Three accounts: you as **manager** of Company A, a second account as **staff** of Company A (invite it in 2.2), and a third account (or the second, in its own company) as Company B. Before the pass, load the sample data on the dev branch (for staging): `npm run db:seed -- --org=<Company A id> --set=a` and `--org=<Company B id> --set=b` (the id is what `get_current_user` shows). The seed refuses a company that already has inventory, so for a completely fresh run use a new company.
+**Accounts and data.** Three accounts: you as **manager** of Company A, a second account as **staff** of Company A (invite it in 2.2), and a third account (or the second, in its own company) as Company B. Before the pass, load the sample data on the dev branch (for staging): `npm run db:seed -- --org=<Company A id> --set=a` and `--org=<Company B id> --set=b` (the id is what `get_current_user` shows). The seed refuses a company that already has inventory; to put a company back to the sample data (dev branch only), add `--reset`.
 
 Release: `________` · Date: `________` · Environment: staging / production
 
