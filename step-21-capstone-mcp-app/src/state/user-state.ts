@@ -8,7 +8,7 @@ import { DurableObject } from "cloudflare:workers";
  * (book lesson 17.4), Workers KV can be up to a minute out of date, and Neon is
  * the wrong place for short-lived drafts and counters. A Durable Object is one
  * named instance with its own storage, and Cloudflare runs every request for
- * that name through that one instance, one at a time. So a draft order built
+ * that name through that one instance, one at a time. So a purchase-order draft built
  * over several tool calls, or a count of this minute's writes, is always exact.
  *
  * Storage is the object's own SQLite database (the `new_sqlite_classes`
@@ -24,31 +24,28 @@ import { DurableObject } from "cloudflare:workers";
  * Tools call it through RPC: plain method calls on the stub, no HTTP.
  */
 
-/** One line of a draft: a product's exact catalog name and how many units. */
-export type DraftLine = { product: string; quantity: number };
+/** One line of a purchase-order draft: a product's SKU and how many units to order. */
+export type DraftLine = { sku: string; quantity: number };
 
-/** The draft order, exactly as stored. */
+/** The purchase-order draft (step 21, NOTES.md extra 1), exactly as stored. */
 export type Draft = {
-  /** Random, saved with the order (migration 0012), so submitting twice can't create two orders. */
+  /** Random, saved with the PO, so submitting twice can't create two POs. */
   draftId: string;
-  /** The customer's email, once one is chosen. */
-  customer: string | null;
-  /** YYYY-MM-DD, or null for "the day it is submitted". */
-  orderDate: string | null;
+  /** The supplier's name as the user gave it, once one is chosen; checked against inv_suppliers on submit. */
+  supplier: string | null;
   lines: DraftLine[];
   createdAt: number;
   updatedAt: number;
 };
 
-/** What add_to_draft asks for. Every field is optional; only what's given changes. */
+/** What add_to_po_draft asks for. Every field is optional; only what's given changes. */
 export type DraftChange = {
-  customer?: string;
-  orderDate?: string | null;
+  supplier?: string;
   /** Sets each product's quantity (replacing any earlier one). Quantity 0 removes the line. */
   lines?: DraftLine[];
 };
 
-/** A submit in progress: the draft is locked so a second submit_draft can't save it again. */
+/** A submit in progress: the draft is locked so a second submit_po_draft can't save it again. */
 type SubmitLock = { token: string; since: number };
 
 /** Why a change was refused: a submit is saving the draft, or it would grow past MAX_DRAFT_LINES. */
@@ -99,9 +96,9 @@ export class UserState extends DurableObject<Env> {
 
   /**
    * Step 16 (SECURITY.md R8): the limit on ALL of the user's /mcp requests
-   * (reads, events/poll, tasks/get and the rest), REQUEST_LIMIT per minute,
+   * (reads and the rest), REQUEST_LIMIT per minute,
    * the same sliding window as the write limit. It stops one user, or one
-   * stolen token, from running up Neon and Workers AI costs for everyone.
+   * stolen token, from running up Neon costs for everyone.
    */
   async takeRequestSlot(now = Date.now()): Promise<WriteSlot> {
     return this.takeSlot(REQUESTS, REQUEST_LIMIT, now);
@@ -154,16 +151,15 @@ export class UserState extends DurableObject<Env> {
   /**
    * Changes the draft (creating it if needed) and returns the result.
    * Lines are SET, not added: sending the same change twice gives the same
-   * draft, so a retried add_to_draft never doubles a quantity.
+   * draft, so a retried add_to_po_draft never doubles a quantity.
    */
   async updateDraft(change: DraftChange, now = Date.now()): Promise<{ ok: true; draft: Draft } | DraftRefusal> {
     if (this.lockHeld(now)) return { ok: false, reason: "busy" };
-    const draft = this.getDraft() ?? { draftId: crypto.randomUUID(), customer: null, orderDate: null, lines: [], createdAt: now, updatedAt: now };
+    const draft = this.getDraft() ?? { draftId: crypto.randomUUID(), supplier: null, lines: [], createdAt: now, updatedAt: now };
 
-    if (change.customer !== undefined) draft.customer = change.customer;
-    if (change.orderDate !== undefined) draft.orderDate = change.orderDate;
+    if (change.supplier !== undefined) draft.supplier = change.supplier;
     for (const line of change.lines ?? []) {
-      const at = draft.lines.findIndex((l) => l.product.toLowerCase() === line.product.toLowerCase());
+      const at = draft.lines.findIndex((l) => l.sku.toLowerCase() === line.sku.toLowerCase());
       if (line.quantity === 0) {
         if (at >= 0) draft.lines.splice(at, 1);
       } else if (at >= 0) {
@@ -173,7 +169,7 @@ export class UserState extends DurableObject<Env> {
       }
     }
     // The tool's schema limits each call; this limits the whole draft, so many
-    // small calls can't grow it past what an order may hold.
+    // small calls can't grow it past what a PO may hold.
     if (draft.lines.length > MAX_DRAFT_LINES) return { ok: false, reason: "too_large" };
 
     draft.updatedAt = now;
@@ -191,7 +187,7 @@ export class UserState extends DurableObject<Env> {
 
   /**
    * Starts a submit: hands back the draft and locks it, so a second
-   * submit_draft (a retry, or the same request from another chat) waits
+   * submit_po_draft (a retry, or the same request from another chat) waits
    * instead of saving it twice. The object runs one call at a time, so two
    * submits can never both get the lock.
    */
@@ -204,7 +200,7 @@ export class UserState extends DurableObject<Env> {
     return { ok: true, token, draft };
   }
 
-  /** The order is saved in Neon: clear the draft. Only the submit holding the lock may. */
+  /** The PO is saved in Neon: clear the draft. Only the submit holding the lock may. */
   finishSubmit(token: string): void {
     if (this.ctx.storage.kv.get<SubmitLock>(SUBMIT_LOCK)?.token !== token) return;
     this.ctx.storage.kv.delete(DRAFT);

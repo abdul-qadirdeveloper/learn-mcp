@@ -6,7 +6,7 @@
  * Neither identity has special database rights. Each works through the same
  * connector role as every tool (no BYPASSRLS), one company at a time, inside
  * that company's own transaction under row-level security. Anything done FOR
- * a user (delivering an event to a subscriber, importing their rows) is still
+ * a user is still
  * re-checked against that user's current membership and role by the handler
  * that does it.
  */
@@ -17,17 +17,5 @@ export type ServiceIdentity = {
   may: readonly string[];
 };
 
-/** The cron sweep (src/events/consumer.ts sweepUnpublishedEvents). */
-export const EVENTS_SWEEP: ServiceIdentity = {
-  id: "service:events-sweep",
-  may: [
-    "read each company's unpublished events, in a read-only transaction",
-    "send them to the events queue again, with the envelope of the user whose action caused them",
-  ],
-};
-
-/** The dead-letter queue's consumer (src/imports/consumer.ts handleDeadLetter). */
-export const IMPORTS_DEAD_LETTER: ServiceIdentity = {
-  id: "service:imports-dead-letter",
-  may: ["mark the rows of a dead-lettered import message as failed, in that import's company; it writes no orders"],
-};
+// Stockroom Inventory's one service identity, the PO delivery Workflow's
+// reminders (NOTES.md extra 2), is added here with the Workflow (prompt 6).

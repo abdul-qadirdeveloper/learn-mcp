@@ -7,7 +7,6 @@ import { errorCode } from "../security/redact";
 import { withSpan } from "../observability/spans";
 import { userStateFor } from "../state";
 import { WRITE_LIMIT } from "../state/user-state";
-import { checkPlan, PLAN_EXEMPT_TOOLS } from "../billing/usage";
 import type { TenantContext } from "../tenant";
 
 /**
@@ -68,7 +67,6 @@ function outcomeOf(result: CallToolResult | InputRequiredResult): AuditOutcome {
   const text = first?.type === "text" ? first.text : "";
   if (text.startsWith("Confirmation needed")) return "confirmation_needed";
   if (text.startsWith("Rate limit reached")) return "rate_limited";
-  if (text.startsWith("Plan limit reached")) return "plan_limited";
   if (text.startsWith("Forbidden")) return "forbidden";
   if (text.includes("failed because the") && text.includes("temporary problem")) return "failed";
   return "error";
@@ -97,16 +95,6 @@ function runTool<Args, Ctx>(
     // this is the second guard, so no path to a tool skips the check.
     if (options.scope) {
       const refusal = missingScope(ctx, options.scope, toolName);
-      if (refusal) return refusal;
-    }
-    // Step 20: the company's plan and monthly usage, on EVERY tool call (read
-    // or write, model or widget), after the scope check and before anything
-    // else. One call is counted; at the limit the call is refused with a
-    // message and an upgrade link (src/billing/usage.ts). get_my_plan and
-    // upgrade_plan are exempt, so a company over its limit can see it and get out.
-    const caller = options.tenant ?? tenantOf(ctx);
-    if (caller && !PLAN_EXEMPT_TOOLS.has(toolName)) {
-      const refusal = await checkPlan(toolName, caller);
       if (refusal) return refusal;
     }
     // Step 11: every write tool checks the user's rate limit first, before it
@@ -141,7 +129,7 @@ function runTool<Args, Ctx>(
           ? // A write's transaction rolls back on any error, but if the failure hit
             // during COMMIT we can't be sure, so the model checks before retrying.
             `${toolName} failed because the database had a temporary problem, and most likely nothing was saved. Before trying again, check with ${options.checkWith ?? "list_orders"} whether it was saved, so it isn't done twice. If it keeps failing, tell the user the sales database is unavailable right now.`
-          : `${toolName} failed because the sales database had a temporary problem. This tool only reads, so nothing was changed. Try the same call again in a few seconds; if it keeps failing, tell the user the sales database is unavailable right now.`,
+          : `${toolName} failed because the database had a temporary problem. This tool only reads, so nothing was changed. Try the same call again in a few seconds; if it keeps failing, tell the user the sales database is unavailable right now.`,
       );
     }
   };
@@ -182,13 +170,13 @@ async function checkWriteLimit(toolName: string, tenant: TenantContext): Promise
 export class InputProblem extends Error {}
 
 /**
- * The 403-style refusal for an admin-only tool, or null if the caller is an
- * admin. The role was read from the database for THIS request (tenant
- * context), so a demoted admin is refused on their very next call.
+ * The 403-style refusal for a manager-only tool, or null if the caller is a
+ * manager. The role was read from the database for THIS request (tenant
+ * context), so a demoted manager is refused on their very next call.
  */
-export function adminOnly(tenant: { role: string; orgName: string }, action: string): CallToolResult | null {
-  if (tenant.role === "admin") return null;
+export function managerOnly(tenant: { role: string; orgName: string }, action: string): CallToolResult | null {
+  if (tenant.role === "manager") return null;
   return toolError(
-    `Forbidden (403): only admins of ${tenant.orgName} can ${action}, and you are a member. Ask one of the company's admins to do it. Don't retry this call.`,
+    `Forbidden (403): only managers of ${tenant.orgName} can ${action}, and you are staff. Ask one of the company's managers to do it. Don't retry this call.`,
   );
 }

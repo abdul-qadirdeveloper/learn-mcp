@@ -9,7 +9,7 @@ import { DRAFT_TTL_MS, WRITE_WINDOW_MS } from "../../src/state/user-state";
 let n = 0;
 const fresh = () => userStateFor({ orgId: "orgAlarmTest", userId: `user${++n}` });
 const HOUR = 3_600_000;
-const line = { product: "Phone Case", quantity: 1 };
+const line = { sku: "OAT-MILK-1L", quantity: 1 };
 
 /** Everything the object has stored, and its alarm. */
 const storageOf = (s: ReturnType<typeof fresh>) =>
@@ -36,7 +36,7 @@ describe("UserState alarm", () => {
     const s = fresh();
     const t = Date.now();
     await runInDurableObject(s, (o) => o.updateDraft({ lines: [line] }, t - 23 * HOUR));
-    await runInDurableObject(s, (o) => o.updateDraft({ customer: "a@example.com" }, t));
+    await runInDurableObject(s, (o) => o.updateDraft({ supplier: "Harbor Supply Co" }, t));
     // The first change's 24 hours are up, but the second restarted them.
     expect(await runInDurableObject(s, (o) => o.cleanUp(t + 2 * HOUR))).toEqual({ draftDeleted: false, empty: false });
     expect(await s.getDraft()).not.toBeNull();

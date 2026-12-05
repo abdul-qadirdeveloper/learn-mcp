@@ -19,62 +19,10 @@ describe("list_my_companies", () => {
     const res = await callTool(user.token, "list_my_companies");
     const companies = res.result?.structuredContent?.companies as { name: string; role: string; current: boolean }[];
     expect(companies).toHaveLength(2); // their personal company and the one they joined
-    expect(companies.filter((c) => c.current)).toEqual([{ name: "Companies Owner's company", role: "member", current: true }]);
-    expect(companies.find((c) => !c.current)?.role).toBe("admin");
+    expect(companies.filter((c) => c.current)).toEqual([{ name: "Companies Owner's company", role: "staff", current: true }]);
+    expect(companies.find((c) => !c.current)?.role).toBe("manager");
     expect(JSON.stringify(res.result)).not.toContain(owner.orgId);
     expect(text(res)).toMatch(/reconnect/);
-  });
-});
-
-describe.skipIf(!ownerUrl)("company settings", () => {
-  let admin: SignedIn;
-  let member: SignedIn;
-  let other: SignedIn;
-
-  beforeAll(async () => {
-    [admin, other] = await Promise.all([signIn("Settings Admin"), signIn("Settings Other Co")]);
-    member = await signIn("Settings Member", { joinOrgId: admin.orgId });
-  }, 60_000);
-
-  afterAll(async () => {
-    await withDb(ownerUrl, (db) => db.query("delete from company_settings where org_id = any($1)", [[admin?.orgId, other?.orgId]]));
-  });
-
-  it("starts with the defaults, and caches them under the company's KV key", async () => {
-    const res = await callTool(member.token, "get_company_settings");
-    expect(res.result?.structuredContent).toMatchObject({ currency: "USD", fiscal_year_start_month: 1, sales_threshold: 1000, is_default: true });
-    expect(await env.CONFIG.get(tenantKey({ orgId: admin.orgId }, "settings"), "json")).toMatchObject({ currency: "USD" });
-  });
-
-  it("refuses a member's update with a 403-style error, and changes nothing", async () => {
-    const res = await callTool(member.token, "update_company_settings", { currency: "EUR" });
-    expect(res.result?.isError).toBe(true);
-    expect(text(res)).toContain("Forbidden (403)");
-    expect((await callTool(member.token, "get_company_settings")).result?.structuredContent?.currency).toBe("USD");
-  });
-
-  it("an admin's update is saved in Neon, clears the cache, and everyone in the company sees it", async () => {
-    const res = await callTool(admin.token, "update_company_settings", { currency: "PKR", sales_threshold: 250000 });
-    expect(res.result?.isError).toBeFalsy();
-    expect(res.result?.structuredContent).toMatchObject({ currency: "PKR", fiscal_year_start_month: 1, sales_threshold: 250000, is_default: false });
-    // The cache was cleared, so the member's next read comes from Neon.
-    expect(await env.CONFIG.get(tenantKey({ orgId: admin.orgId }, "settings"))).toBeNull();
-    expect((await callTool(member.token, "get_company_settings")).result?.structuredContent).toMatchObject({ currency: "PKR", sales_threshold: 250000 });
-    // Saved as the company's own row, by the owner's count.
-    const rows = await withDb(ownerUrl, async (db) => (await db.query("select org_id, currency, updated_by from company_settings where org_id = $1", [admin.orgId])).rows);
-    expect(rows).toEqual([{ org_id: admin.orgId, currency: "PKR", updated_by: admin.userId }]);
-  });
-
-  it("another company's settings are untouched", async () => {
-    expect((await callTool(other.token, "get_company_settings")).result?.structuredContent).toMatchObject({ currency: "USD", is_default: true });
-  });
-
-  it("validates input", async () => {
-    for (const bad of [{}, { fiscal_year_start_month: 13 }, { currency: "XYZ" }, { sales_threshold: -1 }]) {
-      const res = await postMcp(admin.token, "tools/call", { name: "update_company_settings", arguments: bad }, "update_company_settings");
-      const body = await readBody(res);
-      expect(body.error ?? body.result?.isError, JSON.stringify(bad)).toBeTruthy();
-    }
   });
 });
 
@@ -104,10 +52,10 @@ describe("invite_member and remove_member", () => {
   it("an admin adds an existing account by email, to their own company only", async () => {
     const res = await callTool(admin.token, "invite_member", { email: newcomer.email.toUpperCase() });
     expect(res.result?.isError).toBeFalsy();
-    expect(res.result?.structuredContent).toMatchObject({ email: newcomer.email, role: "member" });
+    expect(res.result?.structuredContent).toMatchObject({ email: newcomer.email, role: "staff" });
     expect(await roleOf(newcomer, admin.orgId)).toBe("member");
     // Adding them again changes nothing, and never demotes an admin.
-    await callTool(admin.token, "invite_member", { email: admin.email, role: "member" });
+    await callTool(admin.token, "invite_member", { email: admin.email, role: "staff" });
     expect(await roleOf(admin, admin.orgId)).toBe("admin");
   });
 
@@ -139,10 +87,10 @@ describe("invite_member and remove_member", () => {
     expect(next.status).toBe(403);
   });
 
-  it("can't remove the company's last admin, or someone from another company", async () => {
+  it("can't remove the company's last manager, or someone from another company", async () => {
     const last = await callTool(admin.token, "remove_member", { email: admin.email });
     expect(last.result?.isError).toBe(true);
-    expect(text(last)).toContain("only admin");
+    expect(text(last)).toContain("only manager");
 
     const outsider = await signIn("Members Outsider");
     const res = await callTool(admin.token, "remove_member", { email: outsider.email });

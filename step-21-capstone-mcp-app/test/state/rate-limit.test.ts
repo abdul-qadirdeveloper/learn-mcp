@@ -43,19 +43,20 @@ describe("UserState write limit", () => {
   });
 });
 
-// Through /mcp: needs your Neon dev branch (every /mcp call looks up the
-// company's tier). Uses clear_draft, a write tool that touches no database.
-describe.skipIf(!env.TEST_OWNER_DATABASE_URL)("write tools and the limit", () => {
+// Through /mcp, with invite_member, a write tool that touches no Neon table.
+describe("write tools and the limit", () => {
   it("refuses the write after the limit with a clear, recoverable error, while reads still work", async () => {
-    const user = await signIn("Busy rep");
+    // invite_member is a write tool; adding yourself changes nothing (you are already in).
+    const user = await signIn("Busy manager");
+    const again = { email: user.email };
     for (let i = 0; i < WRITE_LIMIT; i++) {
-      expect((await callTool(user.token, "clear_draft")).result?.isError).toBeFalsy();
+      expect((await callTool(user.token, "invite_member", again)).result?.isError).toBeFalsy();
     }
-    const refused = await callTool(user.token, "clear_draft");
+    const refused = await callTool(user.token, "invite_member", again);
     expect(refused.result?.isError).toBe(true);
     expect(JSON.stringify(refused.result?.content)).toMatch(/Rate limit reached.*Try again in \d+ seconds/);
 
     // Read-only tools aren't limited.
-    expect((await callTool(user.token, "view_draft")).result?.isError).toBeFalsy();
+    expect((await callTool(user.token, "get_current_user")).result?.isError).toBeFalsy();
   }, 60_000); // sign-in plus 22 calls through /mcp, one after another
 });

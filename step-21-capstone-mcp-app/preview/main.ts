@@ -8,12 +8,11 @@
 // callServerTool calls from sample data instead of the real server.
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 import type { CallToolResult } from "@modelcontextprotocol/client";
-import kpiCardHtml from "../dist/widgets/kpi-card.html?raw";
-import orderFormHtml from "../dist/widgets/order-form.html?raw";
-import ordersTableHtml from "../dist/widgets/orders-table.html?raw";
-import resultsTableHtml from "../dist/widgets/results-table.html?raw";
-import salesChartHtml from "../dist/widgets/sales-chart.html?raw";
-import { categoryResults, createdOrder, errorResult, formChoices, kpis, kpisEmpty, ordersPage1, ordersPage2, ordersPage3, result, summaries } from "./samples";
+
+/** A tool result with structured content, as the server sends it. */
+const result = (structuredContent: Record<string, unknown>): CallToolResult => ({ content: [{ type: "text", text: "sample" }], structuredContent });
+const errorResult = (text: string): CallToolResult => ({ isError: true, content: [{ type: "text", text }] });
+void result;
 
 type Scenario = {
   label: string;
@@ -25,84 +24,9 @@ type Scenario = {
   callTool?: (name: string, args: Record<string, unknown>) => CallToolResult;
 };
 
-const pages: Record<string, CallToolResult> = { "page-2": result(ordersPage2), "page-3": result(ordersPage3) };
-
-const scenarios: Record<string, Scenario> = {
-  kpi: {
-    label: "KpiCard: November vs October",
-    html: kpiCardHtml,
-    tool: "get_sales_kpis",
-    input: { from: "2026-11-01", to: "2026-11-30", compare_to: "previous_period" },
-    result: result(kpis),
-  },
-  kpiEmpty: {
-    label: "KpiCard: no sales, no comparison",
-    html: kpiCardHtml,
-    tool: "get_sales_kpis",
-    input: { from: "2020-01-01", to: "2020-01-31", compare_to: "none" },
-    result: result(kpisEmpty),
-  },
-  results: {
-    label: "ResultsTable: revenue by category",
-    html: resultsTableHtml,
-    tool: "answer_business_question",
-    input: { question: "revenue_by_category" },
-    result: result(categoryResults),
-  },
-  orders: {
-    label: "OrdersTable: three pages (Load more)",
-    html: ordersTableHtml,
-    tool: "list_orders",
-    input: { limit: 20 },
-    result: result(ordersPage1),
-    callTool: (_name, args) => pages[String(args.cursor)] ?? errorResult("That cursor doesn't belong to this search."),
-  },
-  ordersEmpty: {
-    label: "OrdersTable: no matches",
-    html: ordersTableHtml,
-    tool: "list_orders",
-    input: { customer: "nobody" },
-    result: result({ orders: [], total_matching: 0, next_cursor: null }),
-  },
-  ordersError: {
-    label: "OrdersTable: tool error",
-    html: ordersTableHtml,
-    tool: "list_orders",
-    input: { from: "2026-12-01", to: "2026-01-01" },
-    result: errorResult("from must be on or before to."),
-  },
-  chart: {
-    label: "SalesChart: by month (switch tabs)",
-    html: salesChartHtml,
-    tool: "get_sales_summary",
-    input: { group_by: "month", from: "2025-12-01", to: "2026-11-30" },
-    result: result(summaries.month),
-    callTool: (_name, args) => result(summaries[String(args.group_by) as keyof typeof summaries]),
-  },
-  chartEmpty: {
-    label: "SalesChart: no sales",
-    html: salesChartHtml,
-    tool: "get_sales_summary",
-    input: { group_by: "product", from: "2020-01-01", to: "2020-01-31" },
-    result: result({ group_by: "product", groups: [], groups_not_shown: 0, totals: { orders: 0, units: 0, revenue: 0 } }),
-  },
-  form: {
-    label: "OrderForm: pre-filled, creates the order",
-    html: orderFormHtml,
-    tool: "open_order_form",
-    input: { customer: "Harbor Supply Co", items: [{ product: "USB-C Charger 65W", quantity: 10 }] },
-    result: result(formChoices),
-    callTool: (_name, args) => result(createdOrder(args)),
-  },
-  formRefused: {
-    label: "OrderForm: server refuses the order",
-    html: orderFormHtml,
-    tool: "open_order_form",
-    input: {},
-    result: result({ ...formChoices, prefill: { customer: null, items: [] } }),
-    callTool: () => errorResult('No product named "Desk Lamp" in this company\'s catalog. Nothing was saved.'),
-  },
-};
+// Stockroom Inventory's widget scenarios (sample data, no server) are added
+// with the widgets in prompt 5.
+const scenarios: Record<string, Scenario> = {};
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const log = (line: string) => {
@@ -112,7 +36,8 @@ const log = (line: string) => {
 let bridge: AppBridge | null = null;
 
 async function show(key: string, theme: "light" | "dark") {
-  const scenario = scenarios[key]!;
+  const scenario = scenarios[key];
+  if (!scenario) return;
   await bridge?.close().catch(() => {});
   document.documentElement.dataset.theme = theme;
 

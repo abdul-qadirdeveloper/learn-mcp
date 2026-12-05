@@ -93,7 +93,7 @@ describe("protected /mcp", () => {
       userId: user.userId,
       companyId: user.orgId,
       companyName: "Ayesha's company",
-      role: "admin", // the creator of a personal company is its admin
+      role: "manager", // the creator of a personal company is its manager (stored as "admin")
     });
   });
 
@@ -103,7 +103,7 @@ describe("protected /mcp", () => {
       .bind(user.userId, user.orgId)
       .run();
     const res = await callTool("get_current_user", user.token);
-    expect((await body(res)).result.structuredContent.role).toBe("member");
+    expect((await body(res)).result.structuredContent.role).toBe("staff");
   });
 
   it("refuses a valid token once the user has been removed from the company", async () => {

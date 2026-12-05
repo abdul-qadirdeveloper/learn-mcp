@@ -6,26 +6,14 @@ import { AUTH_BASE_PATH, AUTH_ISSUER, MCP_RESOURCE, TOKEN_WITHHELD, getAuth } fr
 import { CONNECT_SCOPES, SCOPE } from "./auth/scopes";
 import { resolveTenant, tenantFromAuthInfo } from "./tenant";
 import { renderAuthPage } from "./auth/pages";
-import { placementOf, TenantDatabaseUnavailable } from "./db/router";
 import { createServer } from "./server";
-import { handleImportBatch } from "./imports/consumer";
-import { handleEventBatch, sweepUnpublishedEvents } from "./events/consumer";
-import { isEventsQueue } from "./events/publish";
 import { audit } from "./security/audit";
 import { userStateFor } from "./state";
 import { REQUEST_LIMIT } from "./state/user-state";
-import { handleStripeWebhook } from "./billing/webhook";
-import { handleBillingPage } from "./billing/pages";
 
 // Step 11: the Durable Object class must be exported from the Worker's main
 // module, so Cloudflare can find it by the class_name in wrangler.jsonc.
 export { UserState } from "./state";
-// Step 13: the same for the Workflow class (class_name in wrangler.jsonc's "workflows").
-export { SalesReportWorkflow } from "./reports";
-// Step 15: each company's webhook subscriptions (src/events/company-events.ts).
-export { CompanyEvents } from "./events/company-events";
-// Step 20: each company's monthly usage and plan copy (src/state/company-usage.ts).
-export { CompanyUsage } from "./state/company-usage";
 
 // Created once, when the Worker starts. We pass a factory (not a server
 // instance), so the handler builds a fresh McpServer for every request, for
@@ -69,14 +57,6 @@ export default {
       if (authPage) return authPage;
     }
 
-    // Step 20: Stripe's webhook (the only way a plan changes), and the
-    // checkout pages that send an admin to Stripe, outside the chat.
-    if (pathname === "/stripe/webhook") return handleStripeWebhook(request, env);
-    if (pathname.startsWith("/billing/")) {
-      const page = await handleBillingPage(request, env, pathname);
-      if (page) return page;
-    }
-
     if (pathname === "/mcp") {
       // A browser's CORS preflight carries no token by design; the MCP handler answers it.
       if (request.method === "OPTIONS") return handler(request, env, ctx);
@@ -84,24 +64,6 @@ export default {
     }
 
     return new Response("Not Found", { status: 404 });
-  },
-
-  // Step 12: the queue consumer. Cloudflare calls this with batches from the
-  // queues this Worker consumes (wrangler.jsonc): the order imports, and their
-  // dead-letter queue. It runs in the background, with no /mcp request and no
-  // token: who the work is for comes from each message's tenant envelope, and
-  // the consumer re-checks that user's membership and role before writing.
-  async queue(batch, env) {
-    // Step 15: the same handler also consumes the events queue. batch.queue
-    // says which queue a batch came from.
-    if (isEventsQueue(batch.queue)) return handleEventBatch(batch, env);
-    await handleImportBatch(batch, env);
-  },
-
-  // Step 15: the outbox sweep, every 5 minutes (wrangler.jsonc "triggers").
-  // It queues any event whose queue send failed after its order committed.
-  async scheduled(_controller, env, ctx) {
-    ctx.waitUntil(sweepUnpublishedEvents(env));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -157,31 +119,23 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
   // The tenant context, resolved once for this request. Membership and role are
   // read from the database on every request, never from the token, so a
   // removal or demotion takes effect on the very next call.
-  // It also asks the tenant router where this company's data lives.
   const requestId = crypto.randomUUID();
   let tenant;
   try {
-    tenant = await resolveTenant(env.DB, { userId, orgId }, requestId, (id) => placementOf(env, id));
-  } catch (error) {
-    // The catalog couldn't be read (the shared database is down) or names a
-    // database this deployment can't reach. Fail closed, never fall back to
-    // the shared database, and log who and why without any data.
-    const reason = error instanceof TenantDatabaseUnavailable ? "database_binding_missing" : "catalog_unavailable";
-    console.error(JSON.stringify({ event: "tenant_unavailable", org_id: orgId, user_id: userId, request_id: requestId, reason }));
-    return unavailable(
-      error instanceof TenantDatabaseUnavailable
-        ? "Your company's database isn't set up on this server yet. Tell the server's operator; this isn't something you can fix."
-        : "The sales database is unavailable right now. Try again in a minute.",
-    );
+    tenant = await resolveTenant(env.DB, { userId, orgId }, requestId);
+  } catch {
+    // The sign-in database couldn't be read. Fail closed, and log who without any data.
+    console.error(JSON.stringify({ event: "tenant_unavailable", org_id: orgId, user_id: userId, request_id: requestId, reason: "membership_unavailable" }));
+    return unavailable("The sign-in database is unavailable right now. Try again in a minute.");
   }
   if (!tenant) {
     audit({ tenant: { orgId, userId, requestId }, tool: auditName(request), outcome: "forbidden" });
     return forbidden("You are no longer a member of the company this connection is for. Ask its admin to add you again, or reconnect and choose another company.");
   }
 
-  // One line per request saying which company, user and database it used
-  // (never any data), so `npx wrangler tail` shows where each company's queries go.
-  console.log(JSON.stringify({ event: "tenant_resolved", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, role: tenant.role, tier: tenant.tier, database: tenant.databaseBinding }));
+  // One line per request saying which company and user it was for (never any
+  // data), so `npx wrangler tail` shows who each request ran as.
+  console.log(JSON.stringify({ event: "tenant_resolved", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, role: tenant.role }));
 
   const authInfo: AuthInfo = {
     // Step 16: no token passthrough. The user's token was issued for this
@@ -198,8 +152,7 @@ async function serveMcpFor(request: Request, claims: TokenClaims, env: Env): Pro
   };
   // Step 16 (SECURITY.md R8): every request counts against the user's own
   // limit (REQUEST_LIMIT per minute, in their UserState Durable Object), not
-  // only writes: reads, events/poll and tasks/get cost Neon and Workers AI
-  // time too. If the object can't be reached, the request is refused (fail
+  // only writes: reads cost Neon time too. If the object can't be reached, the request is refused (fail
   // closed), as the write limit does.
   let slot;
   try {

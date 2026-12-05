@@ -1,7 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getAuth } from "../../src/auth/auth";
-import { rpc } from "../helpers/skills";
 import { signIn, type SignedIn } from "../helpers/sign-in";
 
 // Step 16, prompt 3 (SECURITY.md: tokens). Every token here is signed with the
@@ -178,8 +177,8 @@ describe("scopes per tool: what this connection may do (SECURITY.md R5)", () => 
   it("a read-only connection can read but not write, even for an admin", async () => {
     const reader = await signIn("Scope Reader", { scope: "offline_access stockroom:read" });
     expect((await callNamed(reader.token, "get_current_user")).status).toBe(200);
-    expectScopeChallenge(await callNamed(reader.token, "clear_draft"), "stockroom:write");
-    expectScopeChallenge(await callNamed(reader.token, "update_company_settings", { currency: "EUR" }), "stockroom:admin");
+    // The stockroom:write check comes back with the first inventory write tool (prompt 4).
+    expectScopeChallenge(await callNamed(reader.token, "invite_member", { email: "x@example.com" }), "stockroom:admin");
   }, 60_000);
 
   it("a read-and-write connection (what apps ask for first) can write but must step up for admin tools", async () => {
@@ -197,33 +196,4 @@ describe("scopes per tool: what this connection may do (SECURITY.md R5)", () => 
     expect(JSON.stringify(await res.text())).toContain("Forbidden (403)");
   }, 60_000);
 
-  it("tasks/cancel needs write, and events/subscribe needs admin, as JSON-RPC errors naming the scope", async () => {
-    const reader = await signIn("Scope Methods Reader", { scope: "offline_access stockroom:read" });
-    const taskId = crypto.randomUUID();
-    const cancel = await rpc(reader.token, "tasks/cancel", { taskId }, taskId); // the Mcp-Name header carries the task id
-    expect(cancel.error).toMatchObject({ code: -32003 });
-    expect(cancel.error!.message).toContain("stockroom:write");
-    const subscribe = await rpc(reader.token, "events/subscribe", {
-      name: "order.created",
-      delivery: { mode: "webhook", url: "https://hooks.example.com/x", secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" },
-    });
-    expect(subscribe.error).toMatchObject({ code: -32003 });
-    expect(subscribe.error!.message).toContain("stockroom:admin");
-  }, 60_000);
-});
-
-describe("only admins may send the company's events to a webhook (SECURITY.md R7)", () => {
-  it("refuses events/subscribe from a member with a 403-style error, before looking at the URL", async () => {
-    const admin = await signIn("Webhook Admin");
-    const member = await signIn("Webhook Member", { joinOrgId: admin.orgId });
-    const res = await rpc(member.token, "events/subscribe", {
-      name: "order.created",
-      delivery: { mode: "webhook", url: "https://hooks.example.com/x", secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" },
-    });
-    expect(res.error).toMatchObject({ code: -32003 });
-    expect(res.error!.message).toContain("Forbidden (403)");
-    // Members can still poll.
-    const polled = await rpc(member.token, "events/poll", { name: "order.created", cursor: null });
-    expect(polled.error).toBeUndefined();
-  }, 60_000);
 });

@@ -47,7 +47,7 @@ describe("tenantObjectName", () => {
 
 describe("TenantEnvelope", () => {
   it("is built only from the tenant context", () => {
-    const ctx = { ...a, orgName: "A Co", role: "admin" as const, tier: "shared" as const };
+    const ctx = { ...a, orgName: "A Co", role: "manager" as const };
     expect(tenantEnvelope(ctx)).toEqual({ orgId: "orgA123", userId: "userA1", requestId: "req-1" });
   });
 
@@ -62,9 +62,9 @@ describe("TenantEnvelope", () => {
 
 describe("toRole", () => {
   it("grants admin only for an explicit admin role", () => {
-    expect(toRole("admin")).toBe("admin");
-    expect(toRole("member,admin")).toBe("admin");
-    expect(toRole("member")).toBe("member");
-    expect(toRole("owner")).toBe("member"); // unknown roles get the least privilege
+    expect(toRole("admin")).toBe("manager");
+    expect(toRole("member,admin")).toBe("manager");
+    expect(toRole("member")).toBe("staff");
+    expect(toRole("owner")).toBe("staff"); // unknown roles get the least privilege
   });
 });

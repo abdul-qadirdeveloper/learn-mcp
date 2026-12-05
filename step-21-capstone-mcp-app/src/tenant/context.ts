@@ -1,14 +1,16 @@
 import type { AuthInfo } from "@modelcontextprotocol/server";
 
-/** The two roles this server knows about. Anything else is treated as the weaker one. */
-export type Role = "admin" | "member";
-
 /**
- * How a company's data is kept apart (see TENANCY.md):
- *   - shared:    shared tables in the shared Neon database, row-level security per transaction
- *   - dedicated: its own Neon database, behind its own Hyperdrive config
+ * Stockroom Inventory's two roles (NOTES.md):
+ *   - staff:   look up stock, record movements, build and submit POs, approve a
+ *              PO up to the company's approval limit, mark POs sent, receive deliveries
+ *   - manager: everything staff can do, plus approve above the limit, cancel
+ *              POs, change the limit, add suppliers and products, manage people
+ * Better Auth still stores the organization plugin's own role names in the
+ * shared sign-in database ("admin", "member"; steps 04 to 20 read them too),
+ * so toRole() maps them: admin -> manager, anything else -> staff.
  */
-export type Tier = "shared" | "dedicated";
+export type Role = "manager" | "staff";
 
 /**
  * The tenant context: who is calling and for which company, resolved ONCE per
@@ -20,9 +22,6 @@ export type Tier = "shared" | "dedicated";
  *   - userId:    the token's `sub`, verified by its signature.
  *   - role:      read from the `member` table on THIS request, never from the
  *                token, so a demotion takes effect on the very next call.
- *   - tier:      which isolation model this company uses (TENANCY.md), from
- *                the tenants catalog, with databaseBinding saying where its
- *                data lives. Tools never look at either: the router does.
  *   - requestId: one id per request, for log lines and, in later steps, the
  *                tenant envelope on background work.
  *
@@ -35,17 +34,11 @@ export type TenantContext = {
   readonly orgName: string;
   readonly userId: string;
   readonly role: Role;
-  readonly tier: Tier;
-  /** The Hyperdrive binding of this company's database. Only the tenant router reads it. */
-  readonly databaseBinding: string;
   readonly requestId: string;
 };
 
 /** What the verified token says. Both values come from requireMcpAuth, after the signature check. */
 export type VerifiedIdentity = { userId: string; orgId: string };
-
-/** Finds where a company's data lives (the tenant router's placementOf, passed in by index.ts). */
-export type PlacementLookup = (orgId: string) => Promise<{ tier: Tier; databaseBinding: string }>;
 
 /**
  * Builds the tenant context for one request. Returns null if the user is no
@@ -56,9 +49,10 @@ export async function resolveTenant(
   db: D1Database,
   identity: VerifiedIdentity,
   requestId: string,
-  placementOf: PlacementLookup,
 ): Promise<TenantContext | null> {
-  const membership = db
+  // Every company is on the shared tier (NOTES.md: no enterprise tier), so
+  // membership is the only lookup: no tenants catalog, no router.
+  const row = await db
     .prepare(
       `select m."role" as role, o."name" as orgName
          from "member" m join "organization" o on o."id" = m."organizationId"
@@ -66,28 +60,23 @@ export async function resolveTenant(
     )
     .bind(identity.orgId, identity.userId)
     .first<{ role: string; orgName: string }>();
-  // Membership (D1) and placement (the Neon catalog) are independent, so ask
-  // both at once. The placement is only used if the membership check passes.
-  const [row, placement] = await Promise.all([membership, placementOf(identity.orgId)]);
   if (!row) return null;
   return Object.freeze({
     orgId: identity.orgId,
     orgName: row.orgName,
     userId: identity.userId,
     role: toRole(row.role),
-    tier: placement.tier,
-    databaseBinding: placement.databaseBinding,
     requestId,
   });
 }
 
 /**
  * Better Auth stores roles as a comma-separated list (e.g. "admin" or "admin,member").
- * Only an explicit "admin" grants admin rights; anything unexpected gets the
- * least privilege ("member").
+ * Only an explicit "admin" makes a manager; anything unexpected gets the
+ * least privilege ("staff").
  */
 export function toRole(stored: string): Role {
-  return stored.split(",").map((r) => r.trim()).includes("admin") ? "admin" : "member";
+  return stored.split(",").map((r) => r.trim()).includes("admin") ? "manager" : "staff";
 }
 
 /**

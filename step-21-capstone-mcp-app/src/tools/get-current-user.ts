@@ -7,7 +7,7 @@ const outputSchema = z.object({
   userId: z.string(),
   companyId: z.string(),
   companyName: z.string(),
-  role: z.enum(["admin", "member"]),
+  role: z.enum(["manager", "staff"]),
 });
 
 /**
@@ -21,7 +21,7 @@ export function registerGetCurrentUser(server: McpServer, tenant: TenantContext)
     {
       title: "Who am I signed in as?",
       description:
-        "Return the signed-in user's id, the company this connection is for, and the user's role in it (admin or member). Use this when the user asks who they are signed in as or which company they are working in, or before suggesting an admin-only action.",
+        "Return the signed-in user's id, the company this connection is for, and the user's role in it (manager or staff). Use this when the user asks who they are signed in as or which company they are working in, or before suggesting a manager-only action such as approving a PO above the company's approval limit.",
       inputSchema: z.object({}),
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

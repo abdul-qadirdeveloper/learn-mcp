@@ -1,13 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { TenantContext } from "../tenant";
+import { toRole, type TenantContext } from "../tenant";
 import { withErrorHandling } from "./errors";
 
 const outputSchema = z.object({
   companies: z.array(
     z.object({
       name: z.string(),
-      role: z.enum(["admin", "member"]),
+      role: z.enum(["manager", "staff"]),
       current: z.boolean().describe("True for the company this connection works in."),
     }),
   ),
@@ -45,7 +45,7 @@ export function registerListMyCompanies(server: McpServer, db: D1Database, tenan
         .all<{ id: string; name: string; role: string }>();
       const companies = results.map((c) => ({
         name: c.name,
-        role: c.role.split(",").map((r) => r.trim()).includes("admin") ? ("admin" as const) : ("member" as const),
+        role: toRole(c.role),
         current: c.id === tenant.orgId,
       }));
       const how_to_switch =

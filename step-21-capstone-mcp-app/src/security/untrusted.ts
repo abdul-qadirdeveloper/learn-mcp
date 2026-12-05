@@ -27,20 +27,7 @@ export const UNTRUSTED_META_KEY = "io.stockroom/untrusted-data";
  * reviewer sees every source in one place (and a test checks it).
  */
 export const UNTRUSTED_SOURCES: Readonly<Record<string, string>> = {
-  answer_business_question: "customer and product names from the company's records",
-  compare_designs: "customer and product names from the company's records",
-  list_orders: "customer names and emails from the company's records",
-  get_sales_summary: "customer and product names from the company's records",
-  get_report_status: "customer and product names from the company's records",
-  open_order_form: "customer and product names from the company's records",
-  view_draft: "customer and product names",
-  add_to_draft: "customer and product names",
-  create_order: "customer and product names from the company's records",
-  submit_draft: "customer and product names from the company's records",
-  find_products: "product names and descriptions from the catalog",
-  search_sales_policy: "policy text written by the company's admins",
-  get_import_status: "values from an imported CSV file (in failure reasons and the file name)",
-  list_recent_events: "customer names and emails in event data",
+  // The inventory tools that return supplier notes, PO notes or product names are added here with them (prompt 4).
   list_company_members: "people's display names, which anyone chooses for themselves at sign-up",
   invite_member: "people's display names, which anyone chooses for themselves at sign-up",
   remove_member: "people's display names, which anyone chooses for themselves at sign-up",

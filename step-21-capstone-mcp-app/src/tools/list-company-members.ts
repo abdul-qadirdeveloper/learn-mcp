@@ -39,20 +39,20 @@ export function registerListCompanyMembers(server: McpServer, db: D1Database, te
   server.registerTool(
     "list_company_members",
     {
-      title: "List company members (admins only)",
+      title: "List company members (managers only)",
       description:
-        "List the people in the signed-in user's company with their name, email, role (admin or member) and when they joined. Only company admins may use this; for anyone else it returns a permission error. Use it when an admin asks who is on the team or who has admin rights.",
+        "List the people in the signed-in user's company with their name, email, role (manager or staff) and when they joined. Only managers may use this; for anyone else it returns a permission error. Use it when a manager asks who is on the team or who can approve large POs.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     withErrorHandling("list_company_members", async ({ limit, cursor }: z.infer<typeof inputSchema>) => {
       // The role was read from the database for this request (auth/tenant.ts),
-      // so a demoted admin loses access on their very next call.
-      if (tenant.role !== "admin") {
+      // so a demoted manager loses access on their very next call.
+      if (tenant.role !== "manager") {
         // 403-style: a normal tool error, so the model can explain it to the user rather than retry.
         return toolError(
-          `Forbidden (403): only admins of ${tenant.orgName} can list its members, and you are a member. Ask one of the company's admins if you need this list. Don't retry this call.`,
+          `Forbidden (403): only managers of ${tenant.orgName} can list its people, and you are staff. Ask one of the company's managers if you need this list. Don't retry this call.`,
         );
       }
 

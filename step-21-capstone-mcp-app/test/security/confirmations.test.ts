@@ -206,35 +206,7 @@ describe("confirmations with a form (elicitation)", () => {
   }, 30_000);
 });
 
-describe("confirmations in two calls (clients without elicitation)", () => {
-  let user: SignedIn;
-
-  beforeAll(async () => {
-    user = await signIn("Confirm Two Calls");
-  }, 60_000);
-
-  it("answers 'Confirmation needed' with a token first, and clears the draft only on the second call", async () => {
-    // Put a draft straight into the user's Durable Object (add_to_draft would check names in Neon).
-    await userStateFor(user).updateDraft({ customer: "two-calls@example.com", lines: [{ product: "Widget", quantity: 2 }] });
-    const first = await callTool(user.token, "clear_draft");
-    const token = confirmationTokenIn(first);
-    expect(token).toMatch(/^v1\./);
-    expect(textOf(first as Body)).toMatch(/type the word DISCARD/);
-    expect((await callTool(user.token, "view_draft")).result?.structuredContent?.has_draft).toBe(true);
-
-    const done = await callTool(user.token, "clear_draft", { confirmation_token: token, confirm_text: "discard" });
-    expect(done.result?.structuredContent).toEqual({ cleared: true });
-  }, 60_000);
-
-  it("refuses a confirmation for a draft that changed after the user confirmed it", async () => {
-    await userStateFor(user).updateDraft({ customer: "two-calls@example.com", lines: [{ product: "Widget", quantity: 2 }] });
-    const token = confirmationTokenIn(await callTool(user.token, "clear_draft"));
-    await userStateFor(user).updateDraft({ lines: [{ product: "Gadget", quantity: 5 }] });
-    const refused = await callTool(user.token, "clear_draft", { confirmation_token: token, confirm_text: "DISCARD" });
-    expect(textOf(refused as Body)).toMatch(/for a different call/);
-    expect((await callTool(user.token, "view_draft")).result?.structuredContent?.has_draft).toBe(true);
-  }, 60_000);
-});
+// The two-call confirmation of a PO draft's clear_po_draft returns with the PO draft tools (NOTES.md extra 1).
 
 describe("two-call refusals (remove_member)", () => {
   let admin: SignedIn;

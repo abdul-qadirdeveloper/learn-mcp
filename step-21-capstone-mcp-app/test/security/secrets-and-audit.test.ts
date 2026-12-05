@@ -108,24 +108,25 @@ describe("the audit log", () => {
   it("adds error_type to a line whose call failed, and nothing else", async () => {
     const user = await signIn("Audit Errors");
     const logs = await captureLogs(async () => {
-      const res = await callTool(user.token, "list_orders", { from: "2026-12-01", to: "2026-11-01" });
+      // Not a member of this company: a tool error, before any confirmation.
+      const res = await callTool(user.token, "remove_member", { email: "nobody-here@example.com" });
       expect(res.result?.isError).toBe(true);
     });
-    const line = auditLines(logs).find((l) => l.tool === "list_orders");
+    const line = auditLines(logs).find((l) => l.tool === "remove_member");
     expect(line).toMatchObject({ outcome: "error", error_type: "tool_error" });
     expect(Object.keys(line!).sort()).toEqual(["at", "duration_ms", "error_type", "event", "org_id", "outcome", "request_id", "tool", "user_id"]);
-    expect(JSON.stringify(line)).not.toContain("2026-12-01");
+    expect(JSON.stringify(line)).not.toContain("nobody-here@example.com");
   }, 60_000);
 
   it("records a refused token with no user, and a missing scope as forbidden", async () => {
     const reader = await signIn("Audit Reader", { scope: "offline_access stockroom:read" });
     const logs = await captureLogs(async () => {
       expect((await postMcp("not-a-token", "tools/call", { name: "get_current_user", arguments: {} }, "get_current_user")).status).toBe(401);
-      expect((await postMcp(reader.token, "tools/call", { name: "clear_draft", arguments: {} }, "clear_draft")).status).toBe(403);
+      expect((await postMcp(reader.token, "tools/call", { name: "invite_member", arguments: { email: "x@example.com" } }, "invite_member")).status).toBe(403);
     });
     const lines = auditLines(logs);
     expect(lines).toContainEqual(expect.objectContaining({ tool: "get_current_user", outcome: "unauthenticated", user_id: null, org_id: null }));
-    expect(lines).toContainEqual(expect.objectContaining({ tool: "clear_draft", outcome: "forbidden", user_id: reader.userId, org_id: reader.orgId }));
+    expect(lines).toContainEqual(expect.objectContaining({ tool: "invite_member", outcome: "forbidden", user_id: reader.userId, org_id: reader.orgId }));
     expect(logs.join("\n")).not.toContain("not-a-token");
   }, 60_000);
 });
