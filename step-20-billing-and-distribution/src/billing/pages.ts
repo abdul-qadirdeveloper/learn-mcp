@@ -72,8 +72,8 @@ function linkProblem(): Response {
 
 function doneHtml(status: string | null): Response {
   return status === "success"
-    ? html(200, "Thank you", "<p>Stripe has your payment. Your company's plan changes as soon as Stripe confirms it to Stockroom, usually within a few seconds.</p><p>Go back to the chat and ask for your plan (get_my_plan) to see it.</p>")
-    : html(200, "No change", "<p>You left Stripe's page without paying, so nothing changed. You can go back to the chat.</p>");
+    ? html(200, "Thank you", "<p>Stripe has your payment. Your company's plan changes as soon as Stripe confirms it to Stockroom, usually within a few seconds.</p><p>You can close this tab and go back to the chat. This page can't take you there itself, because the payment happened in your browser, outside the chat app. Then ask for your plan (get_my_plan) to see it.</p>")
+    : html(200, "No change", "<p>You left Stripe's page without paying, so nothing changed. You can close this tab and go back to the chat.</p>");
 }
 
 function html(status: number, title: string, body: string): Response {
