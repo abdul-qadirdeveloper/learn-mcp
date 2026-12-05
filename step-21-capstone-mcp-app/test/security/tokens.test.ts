@@ -177,14 +177,15 @@ describe("scopes per tool: what this connection may do (SECURITY.md R5)", () => 
   it("a read-only connection can read but not write, even for an admin", async () => {
     const reader = await signIn("Scope Reader", { scope: "offline_access stockroom:read" });
     expect((await callNamed(reader.token, "get_current_user")).status).toBe(200);
-    // The stockroom:write check comes back with the first inventory write tool (prompt 4).
+    expectScopeChallenge(await callNamed(reader.token, "record_stock_movement", { sku: "NO-SUCH-SKU", kind: "adjust", quantity: 1, idempotency_key: "scope-test-0001" }), "stockroom:write");
     expectScopeChallenge(await callNamed(reader.token, "invite_member", { email: "x@example.com" }), "stockroom:admin");
   }, 60_000);
 
   it("a read-and-write connection (what apps ask for first) can write but must step up for admin tools", async () => {
     const writer = await signIn("Scope Writer", { scope: "offline_access stockroom:read stockroom:write" });
-    const cleared = await callNamed(writer.token, "clear_draft");
-    expect(cleared.status).toBe(200);
+    // Past the scope check (an unknown SKU is the tool's own answer, not a 403).
+    const moved = await callNamed(writer.token, "record_stock_movement", { sku: "NO-SUCH-SKU", kind: "adjust", quantity: 1, idempotency_key: "scope-test-0001" });
+    expect(moved.status).toBe(200);
     expectScopeChallenge(await callNamed(writer.token, "invite_member", { email: "someone@example.com" }), "stockroom:admin");
   }, 60_000);
 

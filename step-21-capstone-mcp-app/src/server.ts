@@ -8,6 +8,20 @@ import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerInviteMember, registerRemoveMember } from "./tools/members";
 import { registerWidgetResources } from "./widgets";
+import { registerAddProduct } from "./tools/add-product";
+import { registerAddSupplier } from "./tools/add-supplier";
+import { registerApprovePurchaseOrder } from "./tools/approve-purchase-order";
+import { registerCancelPurchaseOrder } from "./tools/cancel-purchase-order";
+import { registerFindProducts } from "./tools/find-products";
+import { registerGetInventoryKpis } from "./tools/get-inventory-kpis";
+import { registerGetPurchaseOrder } from "./tools/get-purchase-order";
+import { registerGetStockLevels } from "./tools/get-stock-levels";
+import { registerGetInventorySettings, registerSetApprovalLimit } from "./tools/inventory-settings";
+import { registerListPurchaseOrders } from "./tools/list-purchase-orders";
+import { registerListSuppliers } from "./tools/list-suppliers";
+import { registerMarkPoSent } from "./tools/mark-po-sent";
+import { registerReceiveDelivery } from "./tools/receive-delivery";
+import { registerRecordStockMovement } from "./tools/record-stock-movement";
 
 /** Step 16: the most array elements and object members one tool call's arguments may hold. */
 export const MAX_TOOL_INPUT_ELEMENTS = 500;
@@ -45,10 +59,27 @@ export function createServer(tenant: TenantContext): McpServer {
   registerInviteMember(server, env.DB, tenant);
   registerRemoveMember(server, env.DB, tenant, confirmations);
 
-  // The inventory tools (prompt 4) get only this connection string and run
-  // every query through forTenant, so only the caller's company is visible.
+  // The inventory tools get only this connection string and run every query
+  // through forTenant, so only the caller's company is visible.
   const databaseUrl = databaseUrlFor(env);
-  void databaseUrl;
+  // Reading: the catalog, stock, suppliers, POs and the headline numbers.
+  registerFindProducts(server, databaseUrl, tenant);
+  registerGetStockLevels(server, databaseUrl, tenant);
+  registerListSuppliers(server, databaseUrl, tenant);
+  registerListPurchaseOrders(server, databaseUrl, tenant);
+  registerGetPurchaseOrder(server, databaseUrl, tenant);
+  registerGetInventoryKpis(server, databaseUrl, tenant);
+  registerGetInventorySettings(server, databaseUrl, tenant);
+  // Stock changes and a PO's life: approve (confirmed), sent, received, cancelled (managers, confirmed).
+  registerRecordStockMovement(server, databaseUrl, tenant);
+  registerApprovePurchaseOrder(server, databaseUrl, tenant, confirmations);
+  registerMarkPoSent(server, databaseUrl, tenant);
+  registerReceiveDelivery(server, databaseUrl, tenant);
+  registerCancelPurchaseOrder(server, databaseUrl, tenant, confirmations);
+  // Managers only: the catalog, suppliers and the approval limit.
+  registerAddSupplier(server, databaseUrl, tenant);
+  registerAddProduct(server, databaseUrl, tenant);
+  registerSetApprovalLimit(server, databaseUrl, tenant, confirmations);
 
   // MCP Apps widgets, served as ui:// resources (src/widgets/), from prompt 5.
   registerWidgetResources(server);

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { TenantContext } from "../tenant";
+import { toRole, type TenantContext } from "../tenant";
 import { toolError, withErrorHandling } from "./errors";
 
 const inputSchema = z.object({
@@ -23,7 +23,7 @@ const outputSchema = z.object({
     z.object({
       name: z.string(),
       email: z.string(),
-      role: z.string().describe("admin or member."),
+      role: z.enum(["manager", "staff"]),
       joinedAt: z.string().describe("ISO 8601 timestamp in UTC."),
     }),
   ),
@@ -70,7 +70,7 @@ export function registerListCompanyMembers(server: McpServer, db: D1Database, te
         .all<{ name: string; email: string; role: string; joinedAt: string | number }>();
 
       const page = results.slice(0, limit);
-      const members = page.map((m) => ({ name: m.name, email: m.email, role: m.role, joinedAt: new Date(m.joinedAt).toISOString() }));
+      const members = page.map((m) => ({ name: m.name, email: m.email, role: toRole(m.role), joinedAt: new Date(m.joinedAt).toISOString() }));
       const nextCursor = results.length > limit ? String(offset + limit) : undefined;
       const lines = members.map((m) => `- ${m.name} <${m.email}>, ${m.role}`);
       const more = nextCursor ? "\nMore members exist: call list_company_members again with the nextCursor." : "";

@@ -27,7 +27,19 @@ export const UNTRUSTED_META_KEY = "io.stockroom/untrusted-data";
  * reviewer sees every source in one place (and a test checks it).
  */
 export const UNTRUSTED_SOURCES: Readonly<Record<string, string>> = {
-  // The inventory tools that return supplier notes, PO notes or product names are added here with them (prompt 4).
+  // Stockroom Inventory: free text the company's people typed, and a supplier may have dictated.
+  find_products: "product and supplier names, which the company's own people typed",
+  get_stock_levels: "product and supplier names, which the company's own people typed",
+  list_suppliers: "supplier names, contact details and notes, typed by the company's people (a supplier may have dictated them)",
+  list_purchase_orders: "supplier names",
+  get_purchase_order: "PO notes, product and supplier names, typed by the company's people",
+  approve_purchase_order: "PO notes, product and supplier names, typed by the company's people",
+  mark_po_sent: "PO notes, product and supplier names, typed by the company's people",
+  receive_delivery: "PO notes, product and supplier names, typed by the company's people",
+  cancel_purchase_order: "PO notes, product and supplier names, typed by the company's people",
+  record_stock_movement: "product and supplier names, which the company's own people typed",
+  add_supplier: "supplier names, contact details and notes, typed by the company's people",
+  add_product: "product and supplier names, which the company's own people typed",
   list_company_members: "people's display names, which anyone chooses for themselves at sign-up",
   invite_member: "people's display names, which anyone chooses for themselves at sign-up",
   remove_member: "people's display names, which anyone chooses for themselves at sign-up",

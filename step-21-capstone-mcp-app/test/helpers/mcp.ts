@@ -79,12 +79,10 @@ export async function callTool(token: string, name: string, args: Record<string,
  */
 const CONFIRM_WITH: Record<string, (args: Record<string, unknown>) => string> = {
   remove_member: (args) => String(args.email),
-  clear_draft: () => "DISCARD",
-  add_policy_document: (args) => String(args.document_id),
-  bulk_import_orders: () => "IMPORT",
-  // Step 20: the cost confirmation of a large report.
-  start_sales_report: () => "RUN",
-  generate_sales_report: () => "RUN",
+  // Stockroom Inventory: a PO is confirmed by its number, the limit by the new amount.
+  approve_purchase_order: (args) => `PO-${String(args.po_number)}`,
+  cancel_purchase_order: (args) => `PO-${String(args.po_number)}`,
+  set_approval_limit: (args) => Number(args.approval_limit).toFixed(2),
 };
 
 /** The confirmation_token in a "Confirmation needed" answer, or null if the answer isn't one. */

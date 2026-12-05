@@ -128,8 +128,8 @@ function runTool<Args, Ctx>(
         options.writes
           ? // A write's transaction rolls back on any error, but if the failure hit
             // during COMMIT we can't be sure, so the model checks before retrying.
-            `${toolName} failed because the database had a temporary problem, and most likely nothing was saved. Before trying again, check with ${options.checkWith ?? "list_orders"} whether it was saved, so it isn't done twice. If it keeps failing, tell the user the sales database is unavailable right now.`
-          : `${toolName} failed because the database had a temporary problem. This tool only reads, so nothing was changed. Try the same call again in a few seconds; if it keeps failing, tell the user the sales database is unavailable right now.`,
+            `${toolName} failed because the database had a temporary problem, and most likely nothing was saved. Before trying again, check with ${options.checkWith ?? "list_purchase_orders"} whether it was saved, so it isn't done twice. If it keeps failing, tell the user the inventory database is unavailable right now.`
+          : `${toolName} failed because the database had a temporary problem. This tool only reads, so nothing was changed. Try the same call again in a few seconds; if it keeps failing, tell the user the inventory database is unavailable right now.`,
       );
     }
   };

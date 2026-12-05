@@ -23,6 +23,8 @@
     "db:migrate:all:production": "node scripts/migrate.mjs --all --production",
     "db:app-role": "node scripts/app-role.mjs",
     "db:app-role:production": "node scripts/app-role.mjs --production",
+    "db:seed": "node scripts/seed-inventory.mjs",
+    "db:seed:production": "node scripts/seed-inventory.mjs --production",
     "check:architecture": "bash scripts/check-architecture.sh",
     "build:widgets": "node scripts/build-widgets.mjs",
     "widgets:preview": "npm run build:widgets && vite --config preview/vite.config.mjs"
