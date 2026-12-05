@@ -75,6 +75,15 @@ describe("tool contract", () => {
     }
   });
 
+  // Step 20: Claude's directory review needs a title on every tool, and a
+  // name of 64 characters or fewer (DISTRIBUTION.md section 2).
+  it("every tool has a title and a name of 64 characters or fewer", () => {
+    for (const tool of tools) {
+      expect(tool.title ?? tool.annotations?.title, `${tool.name} has no title`).toBeTruthy();
+      expect(tool.name.length, tool.name).toBeLessThanOrEqual(64);
+    }
+  });
+
   it("every tool sets all four annotations, and they agree with each other", () => {
     for (const tool of tools) {
       const a = tool.annotations ?? {};
