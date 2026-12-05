@@ -5,6 +5,7 @@ import { forTenant } from "../db/tenant";
 import { money, poLabel, readPurchaseOrder } from "../inventory/store";
 import { confirmationInput, splitConfirmation, type Confirmations } from "../security/confirmations";
 import type { TenantContext } from "../tenant";
+import { WIDGETS } from "../widgets";
 import { managerOnly, toolError, withErrorHandling } from "./errors";
 import { poNumberInput } from "./get-purchase-order";
 import { describePo, poDetailSchema, toPoDetail } from "./purchase-order-shape";
@@ -21,10 +22,11 @@ export function registerCancelPurchaseOrder(server: McpServer, databaseUrl: stri
     {
       title: "Cancel a purchase order (managers only)",
       description:
-        "Cancel one of the signed-in company's purchase orders that has not been received yet. Only managers may cancel, and the user is asked to confirm by typing the PO's number (e.g. PO-12); if this answers \"Confirmation needed\", follow its instructions. A cancelled PO can't be reopened: a new PO is needed. If it was already sent, the manager must also tell the supplier.",
+        "Cancel one of the signed-in company's purchase orders that has not been received yet. Only managers may cancel, and the user is asked to confirm by typing the PO's number (e.g. PO-12); if this answers \"Confirmation needed\", follow its instructions. The result shows as a PO CARD (in apps that show widgets). A cancelled PO can't be reopened: a new PO is needed. If it was already sent, the manager must also tell the supplier.",
       inputSchema,
       outputSchema: poDetailSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.poCard.uri } },
       scopeChallenge: needs(SCOPE.admin),
     },
     withErrorHandling("cancel_purchase_order", async (input: z.infer<typeof inputSchema>, ctx?: ServerContext) => {

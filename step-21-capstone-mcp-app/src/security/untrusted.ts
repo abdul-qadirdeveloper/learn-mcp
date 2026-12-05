@@ -30,6 +30,7 @@ export const UNTRUSTED_SOURCES: Readonly<Record<string, string>> = {
   // Stockroom Inventory: free text the company's people typed, and a supplier may have dictated.
   find_products: "product and supplier names, which the company's own people typed",
   get_stock_levels: "product and supplier names, which the company's own people typed",
+  open_reorder_form: "product and supplier names, which the company's own people typed",
   list_suppliers: "supplier names, contact details and notes, typed by the company's people (a supplier may have dictated them)",
   list_purchase_orders: "supplier names",
   get_purchase_order: "PO notes, product and supplier names, typed by the company's people",

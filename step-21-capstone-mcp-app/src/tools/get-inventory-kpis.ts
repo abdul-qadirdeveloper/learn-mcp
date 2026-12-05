@@ -3,6 +3,7 @@ import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { dollars, money, readKpis } from "../inventory/store";
 import type { TenantContext } from "../tenant";
+import { WIDGETS } from "../widgets";
 import { withErrorHandling } from "./errors";
 
 const outputSchema = z.object({
@@ -26,6 +27,7 @@ export function registerGetInventoryKpis(server: McpServer, databaseUrl: string,
       inputSchema: z.object({}),
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.kpiDashboard.uri } },
     },
     withErrorHandling("get_inventory_kpis", async () => {
       const k = await forTenant({ tenant, databaseUrl }, (db) => readKpis(db, tenant.orgId), { readOnly: true });

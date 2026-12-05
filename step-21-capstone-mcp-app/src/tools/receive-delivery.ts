@@ -4,6 +4,7 @@ import { needs, SCOPE } from "../auth/scopes";
 import { forTenant } from "../db/tenant";
 import { poLabel, readPurchaseOrder, type PoDetail } from "../inventory/store";
 import type { TenantContext } from "../tenant";
+import { WIDGETS } from "../widgets";
 import { toolError, withErrorHandling } from "./errors";
 import { poNumberInput } from "./get-purchase-order";
 import { describePo, poDetailSchema, toPoDetail } from "./purchase-order-shape";
@@ -19,10 +20,11 @@ export function registerReceiveDelivery(server: McpServer, databaseUrl: string, 
     {
       title: "Receive a PO's delivery",
       description:
-        "Record that a sent purchase order's delivery arrived in full: adds every line's quantity to stock (as 'receive' movements linked to the PO) and marks the PO received. Calling it again for a PO already received adds nothing. For a short or damaged delivery, receive it and then record an 'adjust' with record_stock_movement.",
+        "Record that a sent purchase order's delivery arrived in full: adds every line's quantity to stock (as 'receive' movements linked to the PO) and marks the PO received. Calling it again for a PO already received adds nothing. The result shows as a PO CARD (in apps that show widgets). For a short or damaged delivery, receive it and then record an 'adjust' with record_stock_movement.",
       inputSchema,
       outputSchema: poDetailSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.poCard.uri } },
       scopeChallenge: needs(SCOPE.write),
     },
     withErrorHandling("receive_delivery", async ({ po_number }: z.infer<typeof inputSchema>) => {

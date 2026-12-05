@@ -20,6 +20,7 @@ import { registerGetInventorySettings, registerSetApprovalLimit } from "./tools/
 import { registerListPurchaseOrders } from "./tools/list-purchase-orders";
 import { registerListSuppliers } from "./tools/list-suppliers";
 import { registerMarkPoSent } from "./tools/mark-po-sent";
+import { registerOpenReorderForm } from "./tools/open-reorder-form";
 import { registerReceiveDelivery } from "./tools/receive-delivery";
 import { registerRecordStockMovement } from "./tools/record-stock-movement";
 
@@ -70,6 +71,8 @@ export function createServer(tenant: TenantContext): McpServer {
   registerGetPurchaseOrder(server, databaseUrl, tenant);
   registerGetInventoryKpis(server, databaseUrl, tenant);
   registerGetInventorySettings(server, databaseUrl, tenant);
+  // The reorder form: reading only; its button calls add_to_po_draft.
+  registerOpenReorderForm(server, databaseUrl, tenant);
   // Stock changes and a PO's life: approve (confirmed), sent, received, cancelled (managers, confirmed).
   registerRecordStockMovement(server, databaseUrl, tenant);
   registerApprovePurchaseOrder(server, databaseUrl, tenant, confirmations);
@@ -81,7 +84,7 @@ export function createServer(tenant: TenantContext): McpServer {
   registerAddProduct(server, databaseUrl, tenant);
   registerSetApprovalLimit(server, databaseUrl, tenant, confirmations);
 
-  // MCP Apps widgets, served as ui:// resources (src/widgets/), from prompt 5.
+  // The four screens (MCP Apps widgets), served as ui:// resources (src/widgets/).
   registerWidgetResources(server);
 
   return server;

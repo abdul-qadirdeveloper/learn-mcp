@@ -4,6 +4,7 @@ import { needs, SCOPE } from "../auth/scopes";
 import { forTenant } from "../db/tenant";
 import { poLabel, readPurchaseOrder, type PoDetail } from "../inventory/store";
 import type { TenantContext } from "../tenant";
+import { WIDGETS } from "../widgets";
 import { toolError, withErrorHandling } from "./errors";
 import { poNumberInput } from "./get-purchase-order";
 import { describePo, poDetailSchema, toPoDetail } from "./purchase-order-shape";
@@ -19,10 +20,11 @@ export function registerMarkPoSent(server: McpServer, databaseUrl: string, tenan
     {
       title: "Mark a PO as sent to the supplier",
       description:
-        "Record that an approved purchase order was sent to its supplier (by email or phone, outside this app: the app sends nothing). Sets the expected delivery date to today plus the supplier's lead time. Calling it again for a PO already sent changes nothing.",
+        "Record that an approved purchase order was sent to its supplier (by email or phone, outside this app: the app sends nothing). Sets the expected delivery date to today plus the supplier's lead time. Calling it again for a PO already sent changes nothing. The result shows as a PO CARD (in apps that show widgets).",
       inputSchema,
       outputSchema: poDetailSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.poCard.uri } },
       scopeChallenge: needs(SCOPE.write),
     },
     withErrorHandling("mark_po_sent", async ({ po_number }: z.infer<typeof inputSchema>) => {

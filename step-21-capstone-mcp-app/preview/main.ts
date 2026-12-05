@@ -8,11 +8,13 @@
 // callServerTool calls from sample data instead of the real server.
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 import type { CallToolResult } from "@modelcontextprotocol/client";
-
-/** A tool result with structured content, as the server sends it. */
-const result = (structuredContent: Record<string, unknown>): CallToolResult => ({ content: [{ type: "text", text: "sample" }], structuredContent });
-const errorResult = (text: string): CallToolResult => ({ isError: true, content: [{ type: "text", text }] });
-void result;
+import kpiDashboardHtml from "../dist/widgets/kpi-dashboard.html?raw";
+import poCardHtml from "../dist/widgets/po-card.html?raw";
+import reorderFormHtml from "../dist/widgets/reorder-form.html?raw";
+import stockTableHtml from "../dist/widgets/stock-table.html?raw";
+import {
+  confirmationNeeded, draftFor, errorResult, kpis, poOverdue, poSubmitted, reorderForm, result, stockLow, stockPage1, stockPage2,
+} from "./samples";
 
 type Scenario = {
   label: string;
@@ -24,9 +26,66 @@ type Scenario = {
   callTool?: (name: string, args: Record<string, unknown>) => CallToolResult;
 };
 
-// Stockroom Inventory's widget scenarios (sample data, no server) are added
-// with the widgets in prompt 5.
-const scenarios: Record<string, Scenario> = {};
+// Stockroom Inventory's four screens, with sample data and a fake server.
+const scenarios: Record<string, Scenario> = {
+  stock: {
+    label: "Stock table (Load more, Low stock tab)",
+    html: stockTableHtml,
+    tool: "get_stock_levels",
+    input: {},
+    result: result(stockPage1),
+    callTool: (_name, args) => result(args.low_only ? stockLow : args.cursor ? stockPage2 : stockPage1),
+  },
+  reorder: {
+    label: "Reorder form (Add to PO draft)",
+    html: reorderFormHtml,
+    tool: "open_reorder_form",
+    input: {},
+    result: result(reorderForm),
+    callTool: (name, args) => (name === "add_to_po_draft" ? draftFor(args) : errorResult(`No sample for ${name}.`)),
+  },
+  poSubmitted: {
+    label: "PO card: submitted (Approve asks to type PO-4)",
+    html: poCardHtml,
+    tool: "get_purchase_order",
+    input: { po_number: 4 },
+    result: result(poSubmitted),
+    callTool: (name, args) => {
+      if (name === "approve_purchase_order") {
+        if (!args.confirmation_token) return confirmationNeeded;
+        if (String(args.confirm_text).trim().toUpperCase() !== "PO-4") return errorResult("approve_purchase_order was not run: confirm_text wasn't the PO number, PO-4. Nothing was changed.");
+        return result({ ...poSubmitted, status: "approved", approved_at: new Date().toISOString() });
+      }
+      if (name === "cancel_purchase_order") return errorResult("Forbidden (403): only managers of Harbor Coffee Supply can cancel a purchase order, and you are staff.");
+      return errorResult(`No sample for ${name}.`);
+    },
+  },
+  poOverdue: {
+    label: "PO card: sent and overdue (Receive delivery)",
+    html: poCardHtml,
+    tool: "get_purchase_order",
+    input: { po_number: 2 },
+    result: result(poOverdue),
+    callTool: (name) =>
+      name === "receive_delivery"
+        ? result({ ...poOverdue, status: "received", overdue: false, received_at: new Date().toISOString() })
+        : errorResult(`No sample for ${name}.`),
+  },
+  kpis: {
+    label: "KPI dashboard",
+    html: kpiDashboardHtml,
+    tool: "get_inventory_kpis",
+    input: {},
+    result: result(kpis),
+  },
+  error: {
+    label: "Any screen: the tool failed",
+    html: stockTableHtml,
+    tool: "get_stock_levels",
+    input: {},
+    result: errorResult("get_stock_levels failed because the database had a temporary problem. Try again in a moment."),
+  },
+};
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const log = (line: string) => {

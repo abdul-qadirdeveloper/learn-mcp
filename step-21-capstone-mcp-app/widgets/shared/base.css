@@ -119,3 +119,8 @@ input[type="number"] { text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .sr-fill { transition: none; } .sr-fill.unknown { animation: none; } }
 .sr-section h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
 .sr-columns-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+
+/* Actions: a row of buttons under a widget's content (Stockroom Inventory). */
+.sr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sr-actions:empty { display: none; }
+.sr-card.flush > .sr-actions { padding: 0 var(--sr-gap) var(--sr-gap); }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { forTenant } from "../db/tenant";
 import { listProducts } from "../inventory/store";
 import type { TenantContext } from "../tenant";
+import { WIDGETS } from "../widgets";
 import { withErrorHandling } from "./errors";
 import { productSchema, toProduct } from "./find-products";
 
@@ -24,10 +25,11 @@ export function registerGetStockLevels(server: McpServer, databaseUrl: string, t
     {
       title: "Stock levels",
       description:
-        "Show the signed-in company's stock on hand per product, low-stock rows first, as a TABLE (in apps that show widgets). Use for 'what's running low?', 'show me stock' or 'how many X do we have?'. Set low_only for just the products at or below their reorder point. To order more, use open_reorder_form (when available) or add_to_po_draft. For headline numbers (stock value, open and overdue POs) use get_inventory_kpis.",
+        "Show the signed-in company's stock on hand per product, low-stock rows first, as a STOCK TABLE (in apps that show widgets). Use for 'what's running low?', 'show me stock' or 'how many X do we have?'. Set low_only for just the products at or below their reorder point. To order more, use open_reorder_form (the REORDER FORM). For headline numbers (stock value, open and overdue POs) use get_inventory_kpis.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.stockTable.uri } },
     },
     withErrorHandling("get_stock_levels", async ({ low_only, search, limit, cursor }: z.infer<typeof inputSchema>) => {
       const offset = cursor ? Number(cursor) : 0;

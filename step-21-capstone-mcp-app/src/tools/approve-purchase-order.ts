@@ -5,6 +5,7 @@ import { forTenant } from "../db/tenant";
 import { money, poLabel, readPurchaseOrder, readSettings, type PoDetail } from "../inventory/store";
 import { confirmationInput, splitConfirmation, type Confirmations } from "../security/confirmations";
 import type { TenantContext } from "../tenant";
+import { WIDGETS } from "../widgets";
 import { toolError, withErrorHandling } from "./errors";
 import { poNumberInput } from "./get-purchase-order";
 import { describePo, poDetailSchema, toPoDetail } from "./purchase-order-shape";
@@ -34,10 +35,11 @@ export function registerApprovePurchaseOrder(server: McpServer, databaseUrl: str
     {
       title: "Approve a purchase order",
       description:
-        "Approve one of the signed-in company's submitted purchase orders, which commits the company to spending its total. Staff may approve a PO at or below the company's approval limit (get_inventory_settings); above it, only a manager. The user is asked to confirm by typing the PO's number (e.g. PO-12); if this answers \"Confirmation needed\", follow its instructions. After approval, someone sends the PO to the supplier and calls mark_po_sent.",
+        "Approve one of the signed-in company's submitted purchase orders, which commits the company to spending its total. Staff may approve a PO at or below the company's approval limit (get_inventory_settings); above it, only a manager. The user is asked to confirm by typing the PO's number (e.g. PO-12); if this answers \"Confirmation needed\", follow its instructions. The result shows as a PO CARD (in apps that show widgets). After approval, someone sends the PO to the supplier and calls mark_po_sent.",
       inputSchema,
       outputSchema: poDetailSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: WIDGETS.poCard.uri } },
       scopeChallenge: needs(SCOPE.write),
     },
     withErrorHandling("approve_purchase_order", async (input: z.infer<typeof inputSchema>, ctx?: ServerContext) => {
