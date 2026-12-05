@@ -6,7 +6,9 @@
     "get_sales_summary": "ui://stockroom/sales-chart.html",
     "open_order_form": "ui://stockroom/order-form.html",
     "generate_sales_report": "ui://stockroom/task-status.html",
-    "start_sales_report": "ui://stockroom/task-status.html"
+    "start_sales_report": "ui://stockroom/task-status.html",
+    "get_sales_kpis": "ui://stockroom/kpi-card.html",
+    "answer_business_question": "ui://stockroom/results-table.html"
   },
   "prompts": [
     { "id": "P01", "role": "manager", "prompt": "How are sales going this year? Show me month by month.", "expect": { "tool": "get_sales_summary", "args": { "group_by": "month", "from": "2026-01" } }, "live": true },
