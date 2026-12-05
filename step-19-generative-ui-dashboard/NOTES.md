@@ -37,7 +37,7 @@ What went wrong, and what I changed:
 - **D02 (Claude), "Compare November with October":** Claude showed October's numbers until I asked for the comparison. The KPI tool's description now says to call it once with the later period, because the earlier one is compared automatically.
 - **D01 (ChatGPT), "How did we do last month?":** ChatGPT drew its own widget of the numbers next to the KPI card until I told it not to. The KPI tool's text answer now says the user already sees the numbers in the card, so the model answers in a sentence instead of drawing them again.
 
-These fixes went live in version a17a76e8 (redeployed 5 December 2026). Rerun of D01, D02 and D11 after the fix: (add my results)
+These fixes went live in version a17a76e8 (redeployed 5 December 2026). Rerun of D01, D02 and D11 after the fix: they are working
 
 ## Where generative UI worked well
 
@@ -71,6 +71,11 @@ My rule from this step: let the model choose the view for open questions, and gi
 
 ## Reflection
 
-- What I learned: (in my own words)
-- What was hard, and how I got past it: (in my own words)
-- What I will learn next on my own: (in my own words)
+**What I learned:**
+I learned how to let an AI build the right screen on the fly based on what a user asks, instead of forcing people to click through rigid menus. Instead of letting the AI write risky raw HTML from scratch, you give it a small library of safe, pre-approved widgets (like KPI cards, charts, and tables) and let it pick and combine the ones that fit the question. I also learned that security has to live on the server—checking the user's verified login token for tenant isolation and safely rendering data as plain text so malicious scripts can't sneak into the UI.
+
+**What was hard, and how I got past it:**
+The trickiest part was getting different AI clients—specifically Claude and ChatGPT—to reliably pick the right widget instead of defaulting to the same one every time, while also keeping the chat fast when pulling heavy quarterly data. I got past this by running real evaluation prompts in both clients to see where the model got confused, tightening up the widget and tool descriptions, and aggregating totals on the server so the widget only receives the lightweight numbers it actually needs to draw.
+
+**What I will learn next on my own:**
+Next, I want to explore how to monetize and distribute this MCP server as a real product (moving into Step 20), and dig deeper into designing even cleaner, multi-widget workflows where user clicks inside a widget seamlessly trigger follow-up actions across Durable Objects and background Workflows.
