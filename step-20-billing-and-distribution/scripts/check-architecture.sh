@@ -73,9 +73,11 @@ report "3 tenant keys only from the tenant helpers" "$(search '["'"'"'`]org:')" 
 # Rule 4: secrets are read from env in one place each.
 report "4 BETTER_AUTH_SECRET only in src/auth/auth.ts" "$(search '\bBETTER_AUTH_SECRET\b')" '^src/auth/auth\.ts$'
 report "4 CONFIRM_STATE_KEY only in src/server.ts" "$(search 'env\.CONFIRM_STATE_KEY\b')" '^src/server\.ts$'
-# The two allowed names are blanked out first, so a line that reads one of them
+# Step 20: the Stripe keys and the checkout-link key, only in src/billing/stripe.ts.
+report "4 Stripe and billing secrets only in src/billing/stripe.ts" "$(search 'env\.(STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET|BILLING_LINK_SECRET)\b')" '^src/billing/stripe\.ts$'
+# The allowed names are blanked out first, so a line that reads one of them
 # and another secret is still caught.
-report "4 no other secret read from env" "$(search 'env\.[A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_KEY|PRIVATE)' | sed -E 's/env\.(BETTER_AUTH_SECRET|CONFIRM_STATE_KEY)\b//g' | grep -E 'env\.[A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_KEY|PRIVATE)' || true)" ''
+report "4 no other secret read from env" "$(search 'env\.[A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_KEY|PRIVATE)' | sed -E 's/env\.(BETTER_AUTH_SECRET|CONFIRM_STATE_KEY|STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET|BILLING_LINK_SECRET)\b//g' | grep -E 'env\.[A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_KEY|PRIVATE)' || true)" ''
 
 # Rule 5: the lower layers never import the upper ones.
 for layer in db tenant security observability; do
