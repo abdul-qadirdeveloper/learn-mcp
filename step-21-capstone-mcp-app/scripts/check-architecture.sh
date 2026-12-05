@@ -27,7 +27,7 @@ failures=0
 fail() { echo "FAIL [$1] $2"; failures=$((failures + 1)); }
 
 # Every folder and file a rule names must exist.
-for path in src src/db src/db/client.ts src/db/tenant.ts src/tenant/names.ts src/settings/store.ts \
+for path in src src/db src/db/client.ts src/db/tenant.ts src/tenant/names.ts \
             src/auth/auth.ts src/server.ts src/tools src/security src/observability; do
   [ -e "$path" ] || { echo "check-architecture: $path is missing, so the rules that name it can't be checked. Update ARCHITECTURE.md and this script together." >&2; exit 2; }
 done
@@ -63,21 +63,19 @@ report "1 only forTenant sets the tenant" "$(search 'set_config')" '^src/db/tena
 report "2 the driver only in src/db/client.ts" "$(search 'from "pg"|require\("pg"\)|import\("pg"\)' | grep -v 'import type ')" '^src/db/client\.ts$'
 report "2 nothing outside src/db imports db/client" "$(search 'from "[./]*db/client"|from "\./client"')" '^src/db/'
 
-# Rule 3: Durable Object names only from tenantObjectName; KV only in src/settings/store.ts;
+# Rule 3: Durable Object names only from tenantObjectName; no Workers KV at all (step 21);
 # a tenant-prefixed key ("org:...") is built only in src/tenant/names.ts.
 report "3 DO names only from tenantObjectName" "$(search '\b(getByName|idFromName)\(' | grep -v 'tenantObjectName(')" ''
 report "3 DO ids never random or from input" "$(search '\bnewUniqueId\(|\bidFromString\(')" ''
-report "3 KV only in src/settings/store.ts" "$(search '\b(kv|KV|CONFIG)\.(get|put|delete|list|getWithMetadata)\(' | grep -v 'storage\.kv\.')" '^src/settings/store\.ts$'
+report "3 no Workers KV (step 21)" "$(search '\b(kv|KV|CONFIG)\.(get|put|delete|list|getWithMetadata)\(' | grep -v 'storage\.kv\.')" ''
 report "3 tenant keys only from the tenant helpers" "$(search '["'"'"'`]org:')" '^src/tenant/names\.ts$'
 
 # Rule 4: secrets are read from env in one place each.
 report "4 BETTER_AUTH_SECRET only in src/auth/auth.ts" "$(search '\bBETTER_AUTH_SECRET\b')" '^src/auth/auth\.ts$'
 report "4 CONFIRM_STATE_KEY only in src/server.ts" "$(search 'env\.CONFIRM_STATE_KEY\b')" '^src/server\.ts$'
-# Step 20: the Stripe keys and the checkout-link key, only in src/billing/stripe.ts.
-report "4 Stripe and billing secrets only in src/billing/stripe.ts" "$(search 'env\.(STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET|BILLING_LINK_SECRET)\b')" '^src/billing/stripe\.ts$'
 # The allowed names are blanked out first, so a line that reads one of them
 # and another secret is still caught.
-report "4 no other secret read from env" "$(search 'env\.[A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_KEY|PRIVATE)' | sed -E 's/env\.(BETTER_AUTH_SECRET|CONFIRM_STATE_KEY|STRIPE_SECRET_KEY|STRIPE_WEBHOOK_SECRET|BILLING_LINK_SECRET)\b//g' | grep -E 'env\.[A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_KEY|PRIVATE)' || true)" ''
+report "4 no other secret read from env" "$(search 'env\.[A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_KEY|PRIVATE)' | sed -E 's/env\.(BETTER_AUTH_SECRET|CONFIRM_STATE_KEY)\b//g' | grep -E 'env\.[A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_KEY|PRIVATE)' || true)" ''
 
 # Rule 5: the lower layers never import the upper ones.
 for layer in db tenant security observability; do
