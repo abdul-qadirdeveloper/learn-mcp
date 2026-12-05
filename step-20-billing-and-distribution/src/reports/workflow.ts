@@ -3,6 +3,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type Workflo
 import { NonRetryableError } from "cloudflare:workflows";
 import { databaseUrlFor, placementOf } from "../db/router";
 import { forTenant } from "../db/tenant";
+import { planChangedReason } from "../billing/usage";
 import { resolveTenant } from "../tenant";
 import { mergePages, monthsIn, type PageTotals } from "./aggregate";
 import {
@@ -229,7 +230,10 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
     const { orgId, userId, requestId } = p.tenant;
     const tenant = await resolveTenant(this.env.DB, { orgId, userId }, requestId, (id) => placementOf(this.env, id));
     const placement = tenant ?? (await placementOf(this.env, orgId));
-    const ok = await forTenant({ tenant: p.tenant, databaseUrl: databaseUrlFor(this.env, placement) }, async (db) => {
+    const databaseUrl = databaseUrlFor(this.env, placement);
+    // Step 20: the plan at run time (src/billing/usage.ts).
+    const planChanged = tenant ? await planChangedReason(orgId, databaseUrl, "reportUnits", "report") : null;
+    const ok = await forTenant({ tenant: p.tenant, databaseUrl }, async (db) => {
       const report = await loadReport(db, orgId, p.reportId);
       // Wrong company or wrong user: retrying can't fix it.
       if (!report) throw new NonRetryableError("Report not found in this company.");
@@ -238,6 +242,10 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
       if (report.status !== "running") return false;
       if (!tenant) {
         await stopReport(db, orgId, p.reportId, "refused", "Stopped: the user who started this report is no longer a member of the company.");
+        return false;
+      }
+      if (planChanged) {
+        await stopReport(db, orgId, p.reportId, "refused", `${planChanged} Nothing was read.`);
         return false;
       }
       await recordProgress(db, orgId, p.reportId, "checking");
@@ -294,9 +302,14 @@ export class SalesReportWorkflow extends WorkflowEntrypoint<Env, unknown> {
   private async save(p: ReportParams, report: ReturnType<typeof mergePages>): Promise<boolean> {
     const { orgId, userId, requestId } = p.tenant;
     const tenant = await resolveTenant(this.env.DB, { orgId, userId }, requestId, (id) => placementOf(this.env, id));
+    const planChanged = tenant ? await planChangedReason(orgId, databaseUrlFor(this.env, tenant), "reportUnits", "report") : null;
     return this.inCompanyDatabase(p, async (db) => {
       if (!tenant) {
         await stopReport(db, orgId, p.reportId, "refused", "Stopped: the user who started this report is no longer a member of the company, so it wasn't saved.");
+        return false;
+      }
+      if (planChanged) {
+        await stopReport(db, orgId, p.reportId, "refused", `${planChanged} It wasn't saved.`);
         return false;
       }
       await saveResult(db, orgId, p.reportId, report);

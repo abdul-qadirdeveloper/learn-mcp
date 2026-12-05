@@ -1,6 +1,7 @@
 import type { Client } from "pg";
 import { forTenant } from "../db/tenant";
 import { databaseUrlFor, placementOf } from "../db/router";
+import { planChangedReason } from "../billing/usage";
 import { resolveTenant } from "../tenant";
 import { quoteValue } from "../security/untrusted";
 import { IMPORTS_DEAD_LETTER } from "../security/service-identities";
@@ -130,6 +131,19 @@ async function handleImportMessage(body: unknown, env: Env): Promise<void> {
       await stopImport(client, orgId, m.importId, "refused", reason);
     });
     console.warn(JSON.stringify({ event: "import_refused", ...idsOf(m), batch: m.batch, member: Boolean(tenant) }));
+    return;
+  }
+
+  // Step 20: the plan at run time. The rows were counted when the import
+  // started; if the company's plan has since dropped below what this month
+  // has used (a cancellation), the rest of the import stops here.
+  const planChanged = await planChangedReason(orgId, databaseUrl, "importRows", "import");
+  if (planChanged) {
+    await forTenant(db, async (client) => {
+      await loadImport(client, m);
+      await stopImport(client, orgId, m.importId, "refused", `${planChanged} Rows not yet imported were not imported.`);
+    });
+    console.warn(JSON.stringify({ event: "import_plan_stopped", ...idsOf(m), batch: m.batch }));
     return;
   }
 

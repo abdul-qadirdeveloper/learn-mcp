@@ -143,3 +143,27 @@ export async function takeExtra(toolName: string, who: Who, amount: Partial<Usag
   console.log(JSON.stringify({ event: "plan_limited", tool: toolName, org_id: who.orgId, user_id: who.userId, meter: result.meter, plan: result.plan.plan }));
   return { ok: false, refusal: { isError: true, content: [{ type: "text", text: await limitMessage(who, toolName, result) }] } };
 }
+
+/**
+ * Authority at run time, for the plan (BILLING.md section 7). Work counted
+ * earlier (a queued import, a report waiting to run) checks the plan again
+ * right before it writes: if the company's plan has changed since (a
+ * cancellation back to Free, say) and this month's use of `meter` is now over
+ * the plan it has, the work stops. Returns the reason to record, or null to
+ * go on. Reads the plan from Neon, the source of truth, and refreshes the
+ * company's CompanyUsage copy on the way.
+ */
+export async function planChangedReason(orgId: string, databaseUrl: string, meter: Meter, what: string): Promise<string | null> {
+  const current = await readCompanyPlan({ tenant: { orgId }, databaseUrl });
+  const usage = companyUsageFor({ orgId });
+  await usage.setPlan({ plan: current.plan, status: current.status, lastEventAt: current.lastEventAt });
+  const snap = await usage.snapshot();
+  if (snap.kind !== "ok") throw new Error("CompanyUsage has no plan right after it was set.");
+  const used = snap.usage[meter];
+  const limit = current.effective.limits[meter];
+  if (used <= limit) return null;
+  return (
+    `Stopped: the company's plan changed to ${current.effective.name} while this ${what} waited, and this month's ${METER_LABEL[meter]} (${used.toLocaleString("en-US")}) ` +
+    `are over that plan's limit of ${limit.toLocaleString("en-US")}.`
+  );
+}

@@ -99,7 +99,7 @@ user: "upgrade us to Pro"
 
 ## 7. Work that runs later
 
-A report or an import queued before a cancellation must not finish on a plan the company no longer has. The report Workflow and the import consumer already re-check the user's membership and role before each consequential step (steps 12 to 16). They will also re-check the company's plan status at that point: if the subscription that paid for the work is cancelled and the company is over the Free limits, the run stops, records "stopped: the company's plan changed", and changes nothing more.
+A report or an import queued before a cancellation must not finish on a plan the company no longer has. The report Workflow and the import consumer already re-check the user's membership and role before each consequential step (steps 12 to 16). They also re-check the company's plan there (`planChangedReason` in `src/billing/usage.ts`): it reads the plan from Neon, refreshes the company's CompanyUsage copy, and if this month's use of the meter the work counts against (report units or imported rows) is now over the plan the company has, the run stops. It records "Stopped: the company's plan changed to Free while this report waited ..." and changes nothing more. A company that cancels but is still within Free's limits keeps its queued work, because Free would have allowed it anyway. Tested in `test/billing/attacks.test.ts`.
 
 ## 8. ChatGPT
 
