@@ -1,0 +1,11 @@
+/* Only the form's own layout; the look comes from shared/base.css. */
+.form { display: grid; gap: var(--sr-gap); }
+fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+legend { padding: 0; margin-bottom: 4px; }
+.line { display: grid; grid-template-columns: 1fr 90px 32px; gap: 8px; }
+.actions { display: flex; justify-content: space-between; align-items: center; gap: var(--sr-gap); flex-wrap: wrap;
+  border-top: 1px solid var(--sr-border); padding-top: var(--sr-gap); }
+.estimate strong { font-variant-numeric: tabular-nums; }
+.done { font-size: 15px; }
+.summary { margin: 0; padding-left: 18px; }
+.total { font-weight: 600; }
