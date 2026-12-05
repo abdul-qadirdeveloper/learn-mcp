@@ -1,4 +1,4 @@
-Live MCP server: (added after the production deploy, `https://learn-mcp-step-21.aqma.workers.dev/mcp`)
+Live MCP server: `https://learn-mcp-step-21.aqma.workers.dev/mcp` (staging: `https://learn-mcp-step-21-staging.aqma.workers.dev/mcp`), first deployed 2026-12-05.
 
 # Step 21 notes: Stockroom Inventory (capstone)
 
@@ -175,3 +175,101 @@ Mark each box **P** (pass: the expected tool ran, the right screen showed, the a
 | # | App | What happened | My reading of why | What I changed |
 | --- | --- | --- | --- | --- |
 |  |  |  |  |  |
+
+## Making it a product: the handover (prompt 8)
+
+### Billing and directory listing: not built, on purpose
+
+- **Self-serve billing:** not chosen (see "Extras left out"). Inventory is sold as an add-on to a customer's existing Stockroom plan and invoiced monthly, so there is no Stripe checkout, no plan table and no usage limit per plan in this server. The per-user limits (120 requests and 20 writes a minute) still protect the running cost. Step 20 shows self-serve Stripe billing if a later customer wants it.
+- **Directory listing:** not chosen. Stockroom connects its own customers with a link to the server URL, so there is no DISTRIBUTION.md submission pack.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients["AI apps (the user's own subscription)"]
+    C1[claude.ai / Claude Desktop]
+    C2[ChatGPT]
+  end
+  subgraph Worker["Cloudflare Worker learn-mcp-step-21"]
+    AUTH["/api/auth + sign-in, company picker, consent<br/>(Better Auth, OAuth 2.1, CIMD)"]
+    MCP["/mcp (createMcpHandler, new McpServer per request)<br/>26 tools, 2 resources, 1 prompt"]
+    TEN["tenant module: company + role<br/>from the token, re-checked in D1"]
+    UI["4 widgets (ui:// MCP Apps):<br/>stock table, reorder form, PO card, KPI dashboard"]
+  end
+  D1[("D1 learn-mcp-step-14-auth<br/>accounts, companies, roles")]
+  DO[("Durable Object UserState<br/>org:id:user:id<br/>PO draft, rate limits, used confirmations")]
+  WF[["Workflow learn-mcp-step-21-deliveries<br/>reminders x3, then overdue<br/>as service:delivery-reminders"]]
+  HD[Hyperdrive, caching off]
+  NEON[("Neon Postgres<br/>inv_ tables, forced RLS<br/>role stockroom_app")]
+
+  C1 & C2 -- "OAuth sign-in" --> AUTH
+  C1 & C2 -- "Bearer token" --> MCP
+  AUTH --- D1
+  MCP --> TEN --> D1
+  MCP --> UI
+  MCP -- "draft, limits" --> DO
+  MCP -- "mark_po_sent starts" --> WF
+  MCP -- "forTenant: set app.tenant_id per transaction" --> HD --> NEON
+  WF -- "forTenant" --> HD
+```
+
+### Setting up a new client
+
+For one new customer company (a distributor or retailer), on the production server:
+
+1. **Accounts.** The customer's manager opens `https://learn-mcp-step-21.aqma.workers.dev/sign-in` and signs up. Sign-up creates their company, with them as its manager. Each staff member signs up too.
+2. **Connect.** The manager adds the server URL `https://learn-mcp-step-21.aqma.workers.dev/mcp` as a custom connector in claude.ai (Settings, Connectors) or ChatGPT (Apps and connectors, Plugins), signs in and picks their company.
+3. **Team.** The manager asks "Add <email> to the company as staff" for each person who has signed up. A staff member then connects and picks that company.
+4. **Their data.** Suppliers first ("Add a supplier: …", manager only), then products with their reorder point and order quantity ("Add a product: …"), then one stock count per product ("I counted 40 sleeves of 12 oz cups"). For a larger catalog, Stockroom loads it during onboarding with a one-off script like `db/seed/inventory.ts`, run as the owner on Production.
+5. **Their rule.** The manager sets the staff approval limit ("Set the staff approval limit to $1,500"); the default is $1,000.
+6. **Check.** Run the five smoke prompts (E01, E05, E12, E17, E24) with them, and check that a second company sees none of their data (TEST-PLAN.md section 3).
+7. **Hand over.** Give them the one-page guide: how to sign in, the four screens, who may approve what, and that "sent" means they sent the PO themselves (the app sends no email).
+
+### Known limits and fallbacks
+
+| Limit | What happens | Fallback or plan |
+| --- | --- | --- |
+| An app that doesn't show MCP Apps widgets | No screen appears | Every tool answers in text too, with the same data; nothing needs the widget |
+| An app without form elicitation (ChatGPT today) | Confirmations can't show a form | The two-call fallback: the model asks the user to type PO-n, DISCARD or the amount, and sends it back. The form is the stronger control |
+| An app without MCP prompts | `weekly_stock_check` isn't offered | Ask "Let's do our weekly stock check"; the tools do the same steps |
+| ChatGPT can't step up OAuth scopes | It asks for read, write and admin at connect | The role in D1 still decides, so staff can't use manager tools |
+| The app sends no email | "Sent" and reminders are recorded, not delivered | The user sends the PO themselves; reminders show on the PO card, the KPI dashboard and `list_purchase_orders` |
+| One stockroom per company | No locations | Later: a `location_id` on movements and stock levels |
+| No bulk import | A big catalog is entered by chat or loaded at onboarding | Queues (step 12) when customers start sending large files |
+| No email verification at sign-up | Someone could sign up first with another person's email | The manager confirms with the person outside the chat before adding them (SECURITY.md R10) |
+| Shared sign-in with the bootcamp's earlier steps | One set of accounts and keys for steps 04 to 21 | For a real client, one production Worker and its own D1 (SECURITY.md R9) |
+| Free plan limits (10 of 10 D1, 5 of 5 crons) | No new D1 or cron for this product | Moving to Workers Paid lifts them; the design uses neither |
+
+### Three-minute demo script
+
+Before the demo, reset the sample data (`npm run db:seed -- --org=<id> --set=a --reset`) and open two chats: one signed in as staff, one as manager.
+
+| Time | Who | Say or type | What they see |
+| --- | --- | --- | --- |
+| 0:00 | You | "Harbor Coffee Supply runs its stockroom from Claude now. No new app to learn." | |
+| 0:15 | Staff | "What's running low in the stockroom?" | The **stock table**: espresso beans and cups marked Low |
+| 0:40 | Staff | "I need to reorder whatever's low from Bluebird Roasters." | The **reorder form**, pre-filled; press Add to PO draft |
+| 1:05 | Staff | "That's everything, submit the PO." | The **PO card**: a new PO, submitted |
+| 1:25 | Staff | "Approve PO-4." | Refused: $1,320 is above the $1,000 staff limit, only a manager can approve it |
+| 1:45 | Manager | "Approve PO-4." Type PO-4 when asked | The PO card turns approved; "the AI can't approve money without you typing it" |
+| 2:10 | Manager | "Mark PO-4 as sent." | The PO card shows the expected date; "if it's late, it reminds you three times, then flags it overdue" |
+| 2:30 | Manager | "Give me the stockroom dashboard." | The **KPI dashboard**: stock value, low stock, open POs, awaiting approval |
+| 2:50 | You | "Each company sees only its own data, checked by tests on every change. It works in Claude and ChatGPT." | |
+
+### Suggested monthly price (a suggestion: adjust it in CLIENT.md after talking to a real customer)
+
+**What it costs Stockroom to run** (public list prices, checked 2026-12-05; check again before quoting):
+- Cloudflare Workers Paid: $5 a month for the whole account, with 10 million requests and 30 million CPU-ms included. Durable Objects and Workflows bill on top but have included allowances (1 million Durable Object requests, 500,000 Workflow steps) that a few dozen small companies won't reach. Sources: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Workflows pricing](https://developers.cloudflare.com/workflows/reference/pricing), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing).
+- Neon (usage-based Launch plan): about $0.106 per compute-unit hour and $0.35 per GB-month of storage, with compute suspending when idle. A 0.25 CU database busy 9 hours a day is about $7 a month, shared by every company. Sources: [Neon pricing](https://neon.tech/pricing), [Neon's usage-based pricing post](https://neon.com/blog/new-usage-based-pricing).
+- The AI model: **nothing**. Each customer uses their own Claude or ChatGPT subscription; the server calls no model.
+- So for 20 customer companies, infrastructure is roughly $12 to $20 a month in total, under $1 per company. The real costs are support and onboarding time.
+
+**Suggested price:** **$39 per company per month**, invoiced as an add-on to the Stockroom plan, for up to 10 users, plus a **one-time $300 onboarding fee** that covers loading their suppliers, products and opening stock counts.
+
+**Reasoning:**
+- The value is in avoided mistakes: one stockout of a best-seller, or one PO placed twice, costs a small distributor more than a month's fee. Saving a manager two or three hours a month of checking stock and chasing deliveries covers it too.
+- Infrastructure is under 3% of the price, so the margin pays for support, which is where a small customer's real cost to serve is.
+- A flat price per company is easy to invoice and to explain; the per-user rate limits keep heavy use from changing the cost much.
+- The onboarding fee is separate because loading a catalog is real work that happens once, and it filters out customers who won't use it.
+- Before settling, compare two or three inventory tools small businesses use today. I haven't checked their prices, so do this in CLIENT.md with the customer's own comparison.
