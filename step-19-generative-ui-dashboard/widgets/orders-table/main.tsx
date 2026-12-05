@@ -1,11 +1,10 @@
-import { StrictMode, useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { useEffect, useState } from "react";
 import "../shared/base.css";
-import "./orders-table.css";
-import { formatCount, formatMoney } from "../shared/format";
+import { Button, Card, DataTable, Notice, mountWidget, pendingView, type Column } from "../shared/components";
+import { formatCount } from "../shared/format";
 import { firstText, useStockroomApp } from "../shared/use-stockroom-app";
 
-// The shape of list_orders' structuredContent (its outputSchema).
+// TABLE widget (orders): list_orders' structuredContent (its outputSchema).
 type Order = {
   order_number: string;
   order_date: string;
@@ -70,64 +69,62 @@ function OrdersTable() {
     });
   }
 
-  if (error) return <p className="sr-card sr-error" role="alert">{error}</p>;
-  if (!data) return <p className="sr-muted">Loading orders…</p>;
-  if (orders.length === 0) return <p className="sr-card sr-muted">No orders match these filters.</p>;
+  const pending = pendingView(error, data, "Loading orders…");
+  if (pending || !data) return pending;
+  if (orders.length === 0) {
+    return (
+      <Card>
+        <Notice tone="empty">No orders match these filters.</Notice>
+      </Card>
+    );
+  }
+
+  const columns: Column<Order>[] = [
+    {
+      key: "order_number",
+      label: "Order",
+      kind: "text",
+      render: (o) => (
+        <button type="button" className="sr-link" onClick={() => askAbout(o)} title="Ask about this order">
+          {o.order_number}
+        </button>
+      ),
+    },
+    { key: "order_date", label: "Date", kind: "date" },
+    {
+      key: "customer",
+      label: "Customer",
+      kind: "text",
+      render: (o) => (
+        <>
+          {o.customer}
+          <span className="sub">{o.customer_email}</span>
+        </>
+      ),
+    },
+    { key: "lines", label: "Lines", kind: "count" },
+    { key: "units", label: "Units", kind: "count" },
+    { key: "total", label: "Total", kind: "money" },
+  ];
 
   const canLoadMore = cursor !== null && orders.length < MAX_ROWS;
   return (
-    <div className="sr-card orders">
-      <div className="orders-scroll">
-        <table>
-          <caption>
-            Showing {formatCount(orders.length)} of {formatCount(data.total_matching)} orders, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Order</th>
-              <th scope="col">Date</th>
-              <th scope="col">Customer</th>
-              <th scope="col" className="num">Lines</th>
-              <th scope="col" className="num">Units</th>
-              <th scope="col" className="num">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((o) => (
-              <tr key={o.order_number}>
-                <th scope="row">
-                  <button type="button" className="link" onClick={() => askAbout(o)} title="Ask about this order">
-                    {o.order_number}
-                  </button>
-                </th>
-                <td>{o.order_date}</td>
-                <td>
-                  {o.customer}
-                  <span className="sr-muted email">{o.customer_email}</span>
-                </td>
-                <td className="num">{formatCount(o.lines)}</td>
-                <td className="num">{formatCount(o.units)}</td>
-                <td className="num">{formatMoney(o.total)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {moreError && <p className="sr-error" role="alert">{moreError}</p>}
+    <Card flush label="Orders">
+      <DataTable
+        columns={columns}
+        rows={orders}
+        rowKey={(o) => o.order_number}
+        caption={`Showing ${formatCount(orders.length)} of ${formatCount(data.total_matching)} orders, newest first`}
+      />
+      {moreError && <Notice tone="error">{moreError}</Notice>}
       {canLoadMore && (
-        <button type="button" className="more" onClick={loadMore} disabled={loading}>
+        <Button onClick={() => void loadMore()} disabled={loading}>
           {loading ? "Loading…" : "Load more orders"}
-        </button>
+        </Button>
       )}
-      {cursor !== null && !canLoadMore && (
-        <p className="sr-muted">More orders match. Ask with a date range, customer or product to narrow them down.</p>
-      )}
-    </div>
+      {cursor !== null && !canLoadMore && <Notice>More orders match. Ask with a date range, customer or product to narrow them down.</Notice>}
+    </Card>
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <OrdersTable />
-  </StrictMode>,
-);
+mountWidget(OrdersTable);

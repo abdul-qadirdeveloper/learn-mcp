@@ -1,12 +1,11 @@
-import { StrictMode, useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { useEffect, useRef, useState } from "react";
 import "../shared/base.css";
-import "./task-status.css";
+import { Badge, Card, Notice, ProgressBar, RankedBars, mountWidget, pendingView, type Tone } from "../shared/components";
 import { formatCount, formatMoney } from "../shared/format";
 import { firstText, useStockroomApp } from "../shared/use-stockroom-app";
 
 /**
- * Step 14: TaskStatus, a widget for a sales report being built in the
+ * REPORT widget (step 14, on the step 19 library): TaskStatus, a widget for a sales report being built in the
  * background (generate_sales_report, or start_sales_report as the fallback).
  *
  * It shows progress while the report is built, then the finished report. It
@@ -88,31 +87,28 @@ function TaskStatus() {
     };
   }, [app, reportId]);
 
-  if (error) return <p className="sr-card sr-error" role="alert">{error}</p>;
-  if (!reportId) return <p className="sr-muted">Loading report…</p>;
+  const pending = pendingView(error, reportId, "Loading report…");
+  if (pending || !reportId) return pending;
 
   const period = report?.period ?? data?.period;
   const summary = report?.summary ?? data?.summary ?? null;
   const badge = badgeFor(report, Boolean(summary));
   return (
-    <div className="sr-card status">
-      <div className="status-head">
-        <div>
-          <h1>Sales report</h1>
-          {period && <div className="sr-muted">{period.from} to {period.to}</div>}
-        </div>
-        <span className="badge" data-tone={badge.tone}>{badge.label}</span>
-      </div>
-
+    <Card
+      label="Sales report"
+      title="Sales report"
+      subtitle={period && `${period.from} to ${period.to}`}
+      aside={<Badge tone={badge.tone}>{badge.label}</Badge>}
+    >
       {/* Polite live region: screen readers hear progress without being interrupted. */}
       <div aria-live="polite">
         {report?.status === "running" && <Progress report={report} />}
-        {report && report.status !== "running" && !summary && <p className="sr-error note">{report.error ?? "The report wasn't built."}</p>}
+        {report && report.status !== "running" && !summary && <Notice tone="error">{report.error ?? "The report wasn't built."}</Notice>}
       </div>
 
       {summary && <Built summary={summary} status={report?.status ?? null} />}
-      {pollError && <p className="sr-error note" role="alert">{pollError}</p>}
-    </div>
+      {pollError && <Notice tone="error">{pollError}</Notice>}
+    </Card>
   );
 }
 
@@ -120,9 +116,9 @@ function TaskStatus() {
 function Progress({ report }: { report: Report }) {
   if (report.stage === "awaiting_confirmation") {
     return (
-      <p className="note">
+      <Notice>
         This report covers more than a year{report.orders_total !== null ? ` (${formatCount(report.orders_total)} orders)` : ""}. Confirm its size in the chat to build it.
-      </p>
+      </Notice>
     );
   }
   const total = report.pages_total;
@@ -133,21 +129,7 @@ function Progress({ report }: { report: Report }) {
       : report.stage === "computing" || report.stage === "saving"
         ? "Adding up the totals"
         : "Getting started";
-  return (
-    <div className="progress">
-      <div
-        className="track"
-        role="progressbar"
-        aria-label="Report progress"
-        aria-valuemin={0}
-        aria-valuemax={total ?? undefined}
-        aria-valuenow={share === null ? undefined : report.pages_read}
-      >
-        <div className={`fill${share === null ? " unknown" : ""}`} style={share === null ? undefined : { width: `${Math.max(share * 100, 3)}%` }} />
-      </div>
-      <span className="sr-muted note">{text}…</span>
-    </div>
-  );
+  return <ProgressBar share={share} label="Report progress" text={`${text}…`} />;
 }
 
 /** The finished report: totals, best month, top products and customers. */
@@ -155,55 +137,42 @@ function Built({ summary, status }: { summary: Summary; status: Report["status"]
   return (
     <>
       <div>
-        <div className="big">{formatMoney(summary.totals.revenue)}</div>
+        <div className="sr-big">{formatMoney(summary.totals.revenue)}</div>
         <div className="sr-muted">
           {formatCount(summary.totals.orders)} orders · {formatCount(summary.totals.units)} units
           {summary.best_month && ` · best month ${summary.best_month.month} (${formatMoney(summary.best_month.revenue)})`}
         </div>
       </div>
-      <div className="lists">
+      <div className="sr-columns-2">
         <Ranked title="Top products" lines={summary.top_products} />
         <Ranked title="Top customers" lines={summary.top_customers} />
       </div>
-      {status === "awaiting_approval" && <p className="sr-muted note">A company admin approves it before it is published.</p>}
+      {status === "awaiting_approval" && <Notice>A company admin approves it before it is published.</Notice>}
     </>
   );
 }
 
 function Ranked({ title, lines }: { title: string; lines: Line[] }) {
   if (lines.length === 0) return null;
-  const max = Math.max(...lines.map((l) => l.revenue), 1);
   return (
-    <section>
+    <section className="sr-section">
       <h2>{title}</h2>
-      <ol className="ranked">
-        {lines.map((l) => (
-          <li key={l.label}>
-            <div className="row">
-              <span className="name">{l.label}</span>
-              <span className="value">{formatMoney(l.revenue)}</span>
-            </div>
-            <div className="track" aria-hidden="true">
-              <div className="fill" style={{ width: `${(l.revenue / max) * 100}%` }} />
-            </div>
-          </li>
-        ))}
-      </ol>
+      <RankedBars points={lines.map((l) => ({ label: l.label, value: l.revenue }))} />
     </section>
   );
 }
 
-function badgeFor(report: Report | null, built: boolean): { label: string; tone: "busy" | "ask" | "done" | "bad" } {
-  if (!report) return built ? { label: "Built", tone: "done" } : { label: "Starting", tone: "busy" };
+function badgeFor(report: Report | null, built: boolean): { label: string; tone: Tone } {
+  if (!report) return built ? { label: "Built", tone: "good" } : { label: "Starting", tone: "busy" };
   switch (report.status) {
     case "running":
       return report.stage === "awaiting_confirmation" ? { label: "Needs your confirmation", tone: "ask" } : { label: "Building", tone: "busy" };
     case "awaiting_approval":
-      return { label: "Built · awaiting approval", tone: "done" };
+      return { label: "Built · awaiting approval", tone: "good" };
     case "published":
-      return { label: "Published", tone: "done" };
+      return { label: "Published", tone: "good" };
     case "expired":
-      return built ? { label: "Built · approval expired", tone: "done" } : { label: "Expired", tone: "bad" };
+      return built ? { label: "Built · approval expired", tone: "good" } : { label: "Expired", tone: "bad" };
     case "cancelled":
       return { label: "Cancelled", tone: "bad" };
     default:
@@ -211,8 +180,4 @@ function badgeFor(report: Report | null, built: boolean): { label: string; tone:
   }
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <TaskStatus />
-  </StrictMode>,
-);
+mountWidget(TaskStatus);

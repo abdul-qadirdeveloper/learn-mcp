@@ -1,11 +1,11 @@
-import { StrictMode, useEffect, useMemo, useState, type FormEvent } from "react";
-import { createRoot } from "react-dom/client";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import "../shared/base.css";
 import "./order-form.css";
+import { Button, Card, Notice, mountWidget, pendingView } from "../shared/components";
 import { formatMoney } from "../shared/format";
 import { firstText, useStockroomApp } from "../shared/use-stockroom-app";
 
-// open_order_form's structuredContent (its outputSchema).
+// FORM widget: open_order_form's structuredContent (its outputSchema).
 type Choices = {
   customers: { name: string; email: string; city: string | null }[];
   products: { name: string; category: string; list_price: number }[];
@@ -86,13 +86,13 @@ function OrderForm() {
     }
   }
 
-  if (error) return <p className="sr-card sr-error" role="alert">{error}</p>;
-  if (!data) return <p className="sr-muted">Loading the order form…</p>;
+  const pending = pendingView(error, data, "Loading the order form…");
+  if (pending || !data) return pending;
 
   if (created) {
     return (
-      <div className="sr-card form" role="status">
-        <p className="done">
+      <Card label="Order created">
+        <p className="done" role="status">
           Order <strong>{created.order_number}</strong> created for {created.customer} on {created.order_date}.
         </p>
         <ul className="summary">
@@ -103,16 +103,14 @@ function OrderForm() {
           ))}
         </ul>
         <p className="total">Total {formatMoney(created.total)}</p>
-        <button type="button" className="secondary" onClick={() => { setCreated(null); setLines([newLine()]); }}>
-          Enter another order
-        </button>
-      </div>
+        <Button onClick={() => { setCreated(null); setLines([newLine()]); }}>Enter another order</Button>
+      </Card>
     );
   }
 
   return (
     <form className="sr-card form" onSubmit={submit} aria-label="New order">
-      <label className="field">
+      <label className="sr-field">
         <span>Customer</span>
         <select value={customer} onChange={(e) => setCustomer(e.target.value)} required>
           <option value="">Choose a customer…</option>
@@ -144,45 +142,40 @@ function OrderForm() {
               value={l.quantity}
               onChange={(e) => update(l.id, { quantity: Math.max(1, Math.min(10_000, Math.trunc(Number(e.target.value) || 1))) })}
             />
-            <button
-              type="button"
-              className="icon"
-              aria-label={`Remove product ${index + 1}`}
+            <Button
+              variant="icon"
+              label={`Remove product ${index + 1}`}
               disabled={lines.length === 1}
               onClick={() => setLines((ls) => ls.filter((x) => x.id !== l.id))}
             >
               ×
-            </button>
+            </Button>
           </div>
         ))}
-        <button type="button" className="secondary" disabled={lines.length >= 50} onClick={() => setLines((ls) => [...ls, newLine()])}>
+        <Button disabled={lines.length >= 50} onClick={() => setLines((ls) => [...ls, newLine()])}>
           Add product
-        </button>
+        </Button>
       </fieldset>
 
-      {duplicate && <p className="sr-error">Each product can appear only once. Add the quantities together instead.</p>}
+      {duplicate && <Notice tone="error">Each product can appear only once. Add the quantities together instead.</Notice>}
       {(data.more_customers || data.more_products) && (
-        <p className="sr-muted small">Only the first 200 customers and products are listed. Ask in the chat for one that isn't here.</p>
+        <Notice>Only the first 200 customers and products are listed. Ask in the chat for one that isn't here.</Notice>
       )}
-      {problem && <p className="sr-error" role="alert">{problem}</p>}
+      {problem && <Notice tone="error">{problem}</Notice>}
 
       <div className="actions">
         <span className="estimate">
           Estimated total <strong>{formatMoney(estimate)}</strong>
-          <span className="sr-muted small"> at today's list prices</span>
+          <span className="sr-muted sr-small"> at today's list prices</span>
         </span>
-        {/* A plain button, not type="submit": a host may sandbox the iframe
+        {/* Button is never type="submit": a host may sandbox the iframe
             without "allow-forms", and then a form submit never fires at all. */}
-        <button type="button" className="primary" disabled={!ready || submitting} onClick={() => void submit()}>
+        <Button variant="primary" disabled={!ready || submitting} onClick={() => void submit()}>
           {submitting ? "Creating…" : "Create order"}
-        </button>
+        </Button>
       </div>
     </form>
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <OrderForm />
-  </StrictMode>,
-);
+mountWidget(OrderForm);

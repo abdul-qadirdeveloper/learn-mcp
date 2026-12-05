@@ -8,10 +8,12 @@
 // callServerTool calls from sample data instead of the real server.
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
 import type { CallToolResult } from "@modelcontextprotocol/client";
+import kpiCardHtml from "../dist/widgets/kpi-card.html?raw";
 import orderFormHtml from "../dist/widgets/order-form.html?raw";
 import ordersTableHtml from "../dist/widgets/orders-table.html?raw";
+import resultsTableHtml from "../dist/widgets/results-table.html?raw";
 import salesChartHtml from "../dist/widgets/sales-chart.html?raw";
-import { createdOrder, errorResult, formChoices, ordersPage1, ordersPage2, ordersPage3, result, summaries } from "./samples";
+import { categoryResults, createdOrder, errorResult, formChoices, kpis, kpisEmpty, ordersPage1, ordersPage2, ordersPage3, result, summaries } from "./samples";
 
 type Scenario = {
   label: string;
@@ -26,6 +28,27 @@ type Scenario = {
 const pages: Record<string, CallToolResult> = { "page-2": result(ordersPage2), "page-3": result(ordersPage3) };
 
 const scenarios: Record<string, Scenario> = {
+  kpi: {
+    label: "KpiCard: November vs October",
+    html: kpiCardHtml,
+    tool: "get_sales_kpis",
+    input: { from: "2026-11-01", to: "2026-11-30", compare_to: "previous_period" },
+    result: result(kpis),
+  },
+  kpiEmpty: {
+    label: "KpiCard: no sales, no comparison",
+    html: kpiCardHtml,
+    tool: "get_sales_kpis",
+    input: { from: "2020-01-01", to: "2020-01-31", compare_to: "none" },
+    result: result(kpisEmpty),
+  },
+  results: {
+    label: "ResultsTable: revenue by category",
+    html: resultsTableHtml,
+    tool: "answer_business_question",
+    input: { question: "revenue_by_category" },
+    result: result(categoryResults),
+  },
   orders: {
     label: "OrdersTable: three pages (Load more)",
     html: ordersTableHtml,

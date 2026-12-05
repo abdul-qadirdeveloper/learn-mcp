@@ -89,6 +89,40 @@ export function createdOrder(args: Record<string, unknown>) {
   };
 }
 
+// Step 19: the KPI card (get_sales_kpis) and the results table (answer_business_question).
+const kpi = (value: number, previous: number | null) => ({
+  value,
+  previous,
+  change_pct: previous ? Math.round(((value - previous) / previous) * 1000) / 10 : null,
+});
+export const kpis = {
+  period: { from: "2026-11-01", to: "2026-11-30" },
+  compared_period: { from: "2026-10-01", to: "2026-10-31" },
+  compare_to: "previous_period",
+  kpis: { revenue: kpi(18_250.4, 16_100), orders: kpi(41, 44), units: kpi(610, 610), average_order_value: kpi(445.13, 365.91) },
+};
+export const kpisEmpty = {
+  period: { from: "2020-01-01", to: "2020-01-31" },
+  compared_period: null,
+  compare_to: "none",
+  kpis: { revenue: kpi(0, null), orders: kpi(0, null), units: kpi(0, null), average_order_value: kpi(0, null) },
+};
+export const categoryResults = {
+  question: "revenue_by_category",
+  description: "Revenue and units sold per product category.",
+  columns: [
+    { name: "category", label: "Category", kind: "text" },
+    { name: "units", label: "Units", kind: "count" },
+    { name: "revenue", label: "Revenue", kind: "money" },
+  ],
+  rows: [
+    { category: "Audio", units: 1_420, revenue: 61_200.5 },
+    { category: "Power", units: 2_010, revenue: 42_115 },
+    { category: "Storage", units: 640, revenue: 38_400 },
+    { category: "Displays", units: 95, revenue: 31_255 },
+  ],
+};
+
 /** A tool result as the server returns it: a text summary plus structuredContent. */
 export function result(structuredContent: Record<string, unknown>, text = "(text summary for the model)"): CallToolResult {
   return { content: [{ type: "text", text }], structuredContent };

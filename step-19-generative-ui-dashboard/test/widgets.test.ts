@@ -109,3 +109,31 @@ describe("widget resources", () => {
     }
   });
 });
+
+// Step 19: the widget library. The model picks a widget by its description,
+// so every description follows one pattern, checked here.
+describe("widget library descriptions", () => {
+  const widgets = Object.values(WIDGETS);
+
+  it("covers all five kinds: KPI card, chart, table, form and report", () => {
+    expect(new Set(widgets.map((w) => w.kind))).toEqual(new Set(["KPI CARD", "CHART", "TABLE", "FORM", "REPORT"]));
+  });
+
+  it("starts each description with its kind and says when to use it", () => {
+    for (const w of widgets) {
+      expect(w.description.startsWith(w.kind), w.uri).toBe(true);
+      expect(w.description, w.uri).toMatch(/\bUse (for|when)\b/);
+    }
+  });
+
+  it("points away to another kind, so the model can tell them apart", () => {
+    for (const w of widgets) {
+      const others = widgets.filter((o) => o.kind !== w.kind).map((o) => o.kind);
+      expect(others.some((kind) => w.description.slice(w.kind.length).includes(kind)), w.uri).toBe(true);
+    }
+  });
+
+  it("gives each widget its own URI", () => {
+    expect(new Set(widgets.map((w) => w.uri)).size).toBe(widgets.length);
+  });
+});
