@@ -4,6 +4,7 @@ import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/e
 // one self-contained HTML file per widget, imported here as text.
 import kpiCardHtml from "../../dist/widgets/kpi-card.html";
 import orderFormHtml from "../../dist/widgets/order-form.html";
+import planCardHtml from "../../dist/widgets/plan-card.html";
 import ordersTableHtml from "../../dist/widgets/orders-table.html";
 import resultsTableHtml from "../../dist/widgets/results-table.html";
 import salesChartHtml from "../../dist/widgets/sales-chart.html";
@@ -71,6 +72,16 @@ export const WIDGETS = {
     description:
       "FORM for entering a new order (open_order_form): the user picks the customer, products and quantities and presses Create order, which calls create_order. Use when the user wants to enter or place an order. Never for reading data (that is a TABLE or CHART), and the model never presses the button for the user.",
     html: orderFormHtml,
+  },
+  // Step 20: the company's plan and usage (get_my_plan). A KPI CARD of usage
+  // against limits, with an upgrade button that opens a link outside the chat.
+  planCard: {
+    uri: "ui://stockroom/plan-card.html",
+    kind: "KPI CARD",
+    title: "Plan card",
+    description:
+      "KPI CARD of the signed-in company's Stockroom plan and this month's usage against its limits: tool calls, report units and imported rows, with the reset date (get_my_plan). Use for 'which plan are we on', 'how much have we used' or after a plan limit is reached. It has no checkout: an admin's upgrade button opens a page outside the chat. For sales numbers use the other KPI CARD (get_sales_kpis) or the CHART.",
+    html: planCardHtml,
   },
   // Step 14: a report being built in the background (generate_sales_report,
   // and start_sales_report as the fallback). It follows the report with

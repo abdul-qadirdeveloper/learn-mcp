@@ -34,7 +34,7 @@ describe.skipIf(!sharedOwner || !dedicatedOwner)("cross-tenant suite: company A 
   let markers: string[]; // strings that only belong to B
 
   beforeAll(async () => {
-    [a, b] = await Promise.all([signIn("Cedarline"), signIn("Brightline")]);
+    [a, b] = await Promise.all([signIn("Cedarline"), signIn("Brightline", { plan: "free" })]);
     bMember = await signIn("Brightline Staff", { joinOrgId: b.orgId });
     await withDb(sharedOwner, (db) =>
       db.query(

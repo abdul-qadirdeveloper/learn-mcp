@@ -152,8 +152,10 @@ exports[`tool contract > names, descriptions and annotations match the reviewed 
       "openWorldHint": false,
       "readOnlyHint": false,
     },
-    "description": "Build a sales report for the user's company: revenue, orders and units by month, plus the top products and customers, for a calendar year or the last 1 to 24 months. Use it when the user asks for a yearly, annual or multi-month sales report. For a quick look at sales, use get_sales_summary instead, which answers at once. It runs in the background, usually for under a minute. If your client supports MCP tasks, this returns a task you can follow (and cancel), and the finished report is the task's result. A report over 12 months first asks the user to confirm its size (it needs MCP tasks). Otherwise it returns a report_id: call get_report_status with it to follow the report and read its summary. A finished report waits for a company admin to approve it (approve_report) before it is published. Each user can build one report at a time. Never call this again just because a report seems slow.",
+    "description": "Build a sales report for the user's company: revenue, orders and units by month, plus the top products and customers, for a calendar year or the last 1 to 24 months. Use it when the user asks for a yearly, annual or multi-month sales report. For a quick look at sales, use get_sales_summary instead, which answers at once. It runs in the background, usually for under a minute. If your client supports MCP tasks, this returns a task you can follow (and cancel), and the finished report is the task's result. A report over 12 months first asks the user to confirm its size (it needs MCP tasks). Otherwise it returns a report_id: call get_report_status with it to follow the report and read its summary. A finished report waits for a company admin to approve it (approve_report) before it is published. Each user can build one report at a time. Never call this again just because a report seems slow. A report uses report units from the company's monthly plan (3 months is 1 unit, a year is 4); when it uses a large share, the user is first asked to confirm by typing RUN; if this answers "Confirmation needed", follow its instructions.",
     "inputs": [
+      "confirm_text",
+      "confirmation_token",
       "months",
       "year",
     ],
@@ -193,6 +195,17 @@ exports[`tool contract > names, descriptions and annotations match the reviewed 
       "import_id",
     ],
     "name": "get_import_status",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Show the signed-in company's Stockroom plan (Free, Pro or Team) and how much of this month's limits it has used: tool calls, report units and imported order rows, with the date they reset, as a KPI CARD (in apps that display widgets; others get the same as text). Use it when the user asks which plan they are on, how much they have used or have left, after a 'Plan limit reached' message, and after paying, to check the new plan. An admin also gets an upgrade link that opens Stripe's checkout page outside the chat. This tool never charges anything and never counts against the plan. It only reads, and only this company's plan.",
+    "inputs": [],
+    "name": "get_my_plan",
   },
   {
     "annotations": {
@@ -359,8 +372,10 @@ exports[`tool contract > names, descriptions and annotations match the reviewed 
       "openWorldHint": false,
       "readOnlyHint": false,
     },
-    "description": "Start building a sales report in the background for the user's company: revenue, orders and units by month, plus the top products and customers, for one year. Prefer generate_sales_report, which runs the same report as a task the client follows for you; use this one only if the client can't run tasks, or the user wants a report_id to check later. For a quick look at sales, use get_sales_summary instead, which answers at once. It answers within seconds with a report_id while the report is built, usually within a minute. Then call get_report_status with that report_id to follow it and, when it is ready, to read its summary. A finished report waits for a company admin to approve it before it is published. Each user can build one report at a time: if one is still being built, this says so and gives its report_id. Never call this again just because a report seems slow; check get_report_status instead.",
+    "description": "Start building a sales report in the background for the user's company: revenue, orders and units by month, plus the top products and customers, for one year. Prefer generate_sales_report, which runs the same report as a task the client follows for you; use this one only if the client can't run tasks, or the user wants a report_id to check later. For a quick look at sales, use get_sales_summary instead, which answers at once. It answers within seconds with a report_id while the report is built, usually within a minute. Then call get_report_status with that report_id to follow it and, when it is ready, to read its summary. A finished report waits for a company admin to approve it before it is published. Each user can build one report at a time: if one is still being built, this says so and gives its report_id. Never call this again just because a report seems slow; check get_report_status instead. A report uses report units from the company's monthly plan (a year is 4); when it uses a large share, the user is asked to confirm by typing RUN; if this answers "Confirmation needed", follow its instructions.",
     "inputs": [
+      "confirm_text",
+      "confirmation_token",
       "year",
     ],
     "name": "start_sales_report",
@@ -406,6 +421,19 @@ exports[`tool contract > names, descriptions and annotations match the reviewed 
       "sales_threshold",
     ],
     "name": "update_company_settings",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false,
+    },
+    "description": "Start paying for a bigger Stockroom plan for the signed-in company: opens Stripe's checkout page for the chosen plan in the user's browser, outside the chat. Use it only when the user asks to upgrade, or agrees to after a 'Plan limit reached' message; call get_my_plan first if they haven't seen the plans. Only company admins can upgrade. It never takes payment itself and never asks for card details: the user pays on Stripe's page, and the plan changes only after Stripe confirms the payment (check with get_my_plan). If the client can't open pages, it returns a link for the user to open.",
+    "inputs": [
+      "plan",
+    ],
+    "name": "upgrade_plan",
   },
   {
     "annotations": {

@@ -24,6 +24,8 @@ export { UserState } from "./state";
 export { SalesReportWorkflow } from "./reports";
 // Step 15: each company's webhook subscriptions (src/events/company-events.ts).
 export { CompanyEvents } from "./events/company-events";
+// Step 20: each company's monthly usage and plan copy (src/state/company-usage.ts).
+export { CompanyUsage } from "./state/company-usage";
 
 // Created once, when the Worker starts. We pass a factory (not a server
 // instance), so the handler builds a fresh McpServer for every request, for

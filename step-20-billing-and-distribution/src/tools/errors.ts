@@ -7,6 +7,7 @@ import { errorCode } from "../security/redact";
 import { withSpan } from "../observability/spans";
 import { userStateFor } from "../state";
 import { WRITE_LIMIT } from "../state/user-state";
+import { checkPlan, PLAN_EXEMPT_TOOLS } from "../billing/usage";
 import type { TenantContext } from "../tenant";
 
 /**
@@ -67,6 +68,7 @@ function outcomeOf(result: CallToolResult | InputRequiredResult): AuditOutcome {
   const text = first?.type === "text" ? first.text : "";
   if (text.startsWith("Confirmation needed")) return "confirmation_needed";
   if (text.startsWith("Rate limit reached")) return "rate_limited";
+  if (text.startsWith("Plan limit reached")) return "plan_limited";
   if (text.startsWith("Forbidden")) return "forbidden";
   if (text.includes("failed because the") && text.includes("temporary problem")) return "failed";
   return "error";
@@ -95,6 +97,16 @@ function runTool<Args, Ctx>(
     // this is the second guard, so no path to a tool skips the check.
     if (options.scope) {
       const refusal = missingScope(ctx, options.scope, toolName);
+      if (refusal) return refusal;
+    }
+    // Step 20: the company's plan and monthly usage, on EVERY tool call (read
+    // or write, model or widget), after the scope check and before anything
+    // else. One call is counted; at the limit the call is refused with a
+    // message and an upgrade link (src/billing/usage.ts). get_my_plan and
+    // upgrade_plan are exempt, so a company over its limit can see it and get out.
+    const caller = options.tenant ?? tenantOf(ctx);
+    if (caller && !PLAN_EXEMPT_TOOLS.has(toolName)) {
+      const refusal = await checkPlan(toolName, caller);
       if (refusal) return refusal;
     }
     // Step 11: every write tool checks the user's rate limit first, before it

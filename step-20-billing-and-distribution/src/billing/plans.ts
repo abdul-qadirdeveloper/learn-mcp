@@ -31,7 +31,7 @@ export type Plan = {
 };
 
 export const PLANS: Record<PlanId, Plan> = {
-  free: { id: "free", name: "Free", priceUsd: 0, limits: { calls: 300, reportUnits: 2, importRows: 200 } },
+  free: { id: "free", name: "Free", priceUsd: 0, limits: { calls: 300, reportUnits: 4, importRows: 200 } },
   pro: { id: "pro", name: "Pro", priceUsd: 29, limits: { calls: 10_000, reportUnits: 40, importRows: 10_000 }, lookupKey: "stockroom_pro_monthly" },
   team: { id: "team", name: "Team", priceUsd: 99, limits: { calls: 50_000, reportUnits: 200, importRows: 100_000 }, lookupKey: "stockroom_team_monthly" },
 };

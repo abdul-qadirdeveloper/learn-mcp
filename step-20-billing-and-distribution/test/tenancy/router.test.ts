@@ -92,7 +92,7 @@ describe.skipIf(!ownerUrl || !enterpriseOwnerUrl)("shared and dedicated tenants 
   let dedicated: SignedIn;
 
   beforeAll(async () => {
-    [shared, dedicated] = await Promise.all([signIn("Tier Shared Co"), signIn("Tier Dedicated Co")]);
+    [shared, dedicated] = await Promise.all([signIn("Tier Shared Co"), signIn("Tier Dedicated Co", { plan: "free" })]);
     await setTier(dedicated.orgId, "HYPERDRIVE_ENTERPRISE");
     // Each company's data only in its own tier's database.
     await Promise.all([seedCompany(ownerUrl, shared.orgId), seedCompany(enterpriseOwnerUrl, dedicated.orgId)]);

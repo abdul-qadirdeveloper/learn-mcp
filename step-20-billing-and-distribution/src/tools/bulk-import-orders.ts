@@ -8,6 +8,8 @@ import { IMPORTS_QUEUE } from "../imports/consumer";
 import { IMPORT_MESSAGE_VERSION, ROWS_PER_MESSAGE, type ImportMessage } from "../imports/messages";
 import { createImport, finishIfComplete, recordFailedRows } from "../imports/store";
 import { confirmationInput, splitConfirmation, type Confirmations } from "../security/confirmations";
+import { precheck } from "../billing/costs";
+import { giveBackUsage, takeExtra } from "../billing/usage";
 import { tenantEnvelope, type TenantContext } from "../tenant";
 import { adminOnly, toolError, withErrorHandling } from "./errors";
 
@@ -89,6 +91,11 @@ export function registerBulkImportOrders(server: McpServer, queue: Queue, databa
 
         const orders = new Set(rows.map((r) => r.order_ref || `row:${r.row}`)).size;
 
+        // Step 20: the rows count against the company's monthly import limit.
+        // Refused before the user is asked to confirm, if they can't fit.
+        const overLimit = await precheck("bulk_import_orders", tenant, { importRows: rows.length });
+        if (overLimit) return overLimit;
+
         // Step 16 (SECURITY.md R2): hundreds of orders that no tool can remove,
         // so the user confirms the size first. The whole CSV is sealed (its
         // hash), so a confirmation for one file can't import another.
@@ -101,6 +108,12 @@ export function registerBulkImportOrders(server: McpServer, queue: Queue, databa
           answer,
         });
         if (gate) return gate;
+
+        // Step 20: count the rows now, all or nothing, in the company's
+        // CompanyUsage object (the authoritative check: two imports at once
+        // can't both fit into what is left).
+        const taken = await takeExtra("bulk_import_orders", tenant, { importRows: rows.length });
+        if (!taken.ok) return taken.refusal;
 
         const importId = crypto.randomUUID();
         const envelope = tenantEnvelope(tenant);
@@ -132,6 +145,8 @@ export function registerBulkImportOrders(server: McpServer, queue: Queue, databa
         }
         console.log(JSON.stringify({ event: "import_started", org_id: tenant.orgId, user_id: tenant.userId, request_id: tenant.requestId, import_id: importId, rows: rows.length, messages: messages.length, messages_unsent: unsent.length }));
 
+        // Rows that never reached the queue weren't imported: give them back.
+        if (rowsNotQueued.length > 0) await giveBackUsage(tenant, { importRows: rowsNotQueued.length }, taken.month);
         if (sent === 0) {
           return toolError(
             `The import couldn't be started: the server couldn't queue any of its ${rows.length} rows, so nothing was imported (import ${importId} is recorded as finished with every row failed). Try again in a minute; if it keeps failing, tell the user imports are unavailable right now.`,

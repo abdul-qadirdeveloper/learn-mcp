@@ -4,6 +4,7 @@ import { errorCode } from "../security/redact";
 import { planForLookupKey, statusFromStripe } from "./plans";
 import { applyStripeEvent, type ApplyResult, type PlanChange } from "./store";
 import { BillingUnavailable, verifyStripeEvent } from "./stripe";
+import { pushPlanFromNeon } from "./usage";
 
 /**
  * Step 20: POST /stripe/webhook. Stripe calls it when a Checkout payment
@@ -73,11 +74,22 @@ export async function handleEvent(env: Env, event: Stripe.Event): Promise<Webhoo
   // complete) belongs to no company we know. Acknowledge it and change nothing.
   if (!company) return "unknown_company";
 
-  return applyStripeEvent(
+  const outcome = await applyStripeEvent(
     { tenant: { orgId: company.orgId }, databaseUrl: company.databaseUrl },
     { id: event.id, type: event.type, createdAt: new Date(event.created * 1000) },
     change,
   );
+  if (outcome === "applied") {
+    // The change is committed in Neon; tell the company's usage counter now,
+    // so the very next tool call uses the new plan. If this fails, the
+    // counter re-reads Neon within 10 minutes, so Stripe needn't retry.
+    try {
+      await pushPlanFromNeon(company.orgId, company.databaseUrl);
+    } catch (error) {
+      console.error(JSON.stringify({ event: "plan_push_failed", org_id: company.orgId, code: errorCode(error) }));
+    }
+  }
+  return outcome;
 }
 
 /** The change an event asks for, or null for an event we don't act on. */

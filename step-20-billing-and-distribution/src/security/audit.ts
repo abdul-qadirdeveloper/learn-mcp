@@ -23,6 +23,7 @@ export type AuditOutcome =
   | "task" // started as a task (generate_sales_report)
   | "failed" // an unexpected failure (the database down)
   | "rate_limited"
+  | "plan_limited" // step 20: the company's monthly plan limit was reached
   | "forbidden" // refused before the tool ran: no membership, or a missing scope
   | "unauthenticated"; // no valid token
 

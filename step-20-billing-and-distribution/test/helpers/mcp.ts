@@ -82,6 +82,9 @@ const CONFIRM_WITH: Record<string, (args: Record<string, unknown>) => string> = 
   clear_draft: () => "DISCARD",
   add_policy_document: (args) => String(args.document_id),
   bulk_import_orders: () => "IMPORT",
+  // Step 20: the cost confirmation of a large report.
+  start_sales_report: () => "RUN",
+  generate_sales_report: () => "RUN",
 };
 
 /** The confirmation_token in a "Confirmation needed" answer, or null if the answer isn't one. */

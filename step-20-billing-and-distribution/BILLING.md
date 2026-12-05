@@ -25,13 +25,13 @@ Limits are per **company** (the tenant), per **calendar month in UTC**, and rese
 | --- | --- | --- | --- |
 | Price (Stripe test mode) | $0 | $29 a month | $99 a month |
 | Tool calls a month | 300 | 10,000 | 50,000 |
-| Report units a month (a report covering up to 3 months = 1 unit, a year = 4) | 2 | 40 | 200 |
+| Report units a month (a report covering up to 3 months = 1 unit, a year = 4) | 4 | 40 | 200 |
 | Imported order rows a month | 200 | 10,000 | 100,000 |
 | Who it is for | trying Stockroom with one person | a small distributor's sales team | a larger team that imports and reports daily |
 
 Why these numbers:
 
-- **Free** has to cost close to nothing: 300 calls is about a week of real use by one person and keeps Neon awake for minutes, not hours. It is enough to try the dashboard, one import and two reports.
+- **Free** has to cost close to nothing: 300 calls is about a week of real use by one person and keeps Neon awake for minutes, not hours. It is enough to try the dashboard, one import and one year-long report (or four quarterly ones).
 - **Pro** at 10,000 calls costs us about $10 at a generous estimate (Neon awake an hour a day, plus the Worker and DO share), so $29 leaves margin for support and the fixed base.
 - **Team** is five times Pro for about 3.4 times the price, because the per-call cost falls as usage grows (Neon is already awake). Its worst case is still under $35 of infrastructure.
 - **Reports and imports have their own limits**, because they are the calls that hold Neon awake. A report's weight grows with its period (`ceil(months / 3)`), so a year-long report uses 4 units.
@@ -94,7 +94,7 @@ user: "upgrade us to Pro"
 
 ## 6. Asking before a cost
 
-- **A large report:** before `generate_sales_report` or `start_sales_report` uses 3 or more report units, or a quarter or more of the month's units, the server returns `input_required` with a **form-mode** elicitation: "This report covers 12 months and uses 4 of your 40 report units this month (12 used so far). Run it?" It uses step 16's sealed `requestState` (bound to company, user, tool, arguments and expiry), with the plain two-call fallback for clients without elicitation.
+- **A large report:** before `generate_sales_report` or `start_sales_report` uses a quarter or more of the month's report units (any report on Free, where a year-long report uses all 4), the server returns `input_required` with a **form-mode** elicitation: "This report covers 12 months (2025-12-01 to 2026-11-30) and uses 4 of Acme Supplies's 4 report units this month (0 used so far, 0 left after it). To confirm, type the word RUN below." It uses step 16's sealed `requestState` (bound to company, user, tool, arguments and expiry), with the plain two-call fallback for clients without elicitation.
 - **Paying:** always **URL mode** to Stripe Checkout, never a form, so card details never pass through the chat.
 
 ## 7. Work that runs later

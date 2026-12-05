@@ -75,7 +75,8 @@ describe.skipIf(!ownerUrl)("Stripe webhook", () => {
   let admin: SignedIn;
 
   beforeAll(async () => {
-    admin = await signIn("Billing Webhook Admin");
+    // A company that never paid: no plan row until Stripe's webhook makes one.
+    admin = await signIn("Billing Webhook Admin", { plan: "free" });
   });
   afterAll(async () => {
     if (admin) await removeCompany(ownerUrl, admin.orgId);

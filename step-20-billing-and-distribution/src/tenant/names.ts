@@ -32,13 +32,18 @@ export function tenantKey(ctx: Pick<TenantContext, "orgId">, ...parts: string[])
 /**
  * The name of a Durable Object (step 11 on). Per user by default
  * (`org:<orgId>:user:<userId>`, e.g. a draft order or a rate limit), or for the
- * whole company (`org:<orgId>:company`, e.g. a company-wide quota).
- * Pass the result to `idFromName()`: the same company and user always reach the
+ * whole company (`org:<orgId>:company`, e.g. its webhook subscriptions), or
+ * (step 20) just the company (`org:<orgId>`), for CompanyUsage, the company's
+ * monthly usage, which Stripe's webhook also reaches with no user at all.
+ * Pass the result to `getByName()`: the same company and user always reach the
  * same object, and no other company can ever name it.
  */
-export function tenantObjectName(ctx: Pick<TenantContext, "orgId" | "userId">, scope: "user" | "company" = "user"): string {
+export function tenantObjectName(ctx: Pick<TenantContext, "orgId"> & Partial<Pick<TenantContext, "userId">>, scope: "user" | "company" | "org" = "user"): string {
   const org = `org:${safe("company id", ctx.orgId)}`;
-  return scope === "company" ? `${org}:company` : `${org}:user:${safe("user id", ctx.userId)}`;
+  if (scope === "org") return org;
+  if (scope === "company") return `${org}:company`;
+  if (ctx.userId === undefined) throw new Error("A per-user object name needs the user.");
+  return `${org}:user:${safe("user id", ctx.userId)}`;
 }
 
 /**

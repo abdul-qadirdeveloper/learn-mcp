@@ -35,6 +35,8 @@ import { registerGenerateSalesReport } from "./tools/generate-sales-report";
 import { registerReportTasks } from "./tasks/report-tasks";
 import { registerEvents } from "./events/protocol";
 import { registerListRecentEvents } from "./tools/list-recent-events";
+import { registerGetMyPlan } from "./tools/get-my-plan";
+import { registerUpgradePlan } from "./tools/upgrade-plan";
 
 /**
  * Builds a brand-new MCP server. createMcpHandler calls this once per request,
@@ -121,7 +123,7 @@ export function createServer(tenant: TenantContext): McpServer {
   // Step 13: sales reports built by a Cloudflare Workflow (src/reports/). The
   // tool records the report and starts a run (env.SALES_REPORTS) with the
   // tenant envelope as its params, and answers at once...
-  registerStartSalesReport(server, env.SALES_REPORTS, databaseUrl, tenant);
+  registerStartSalesReport(server, env.SALES_REPORTS, databaseUrl, tenant, confirmations);
   // ...and how one is going, with a short summary once it is built.
   registerGetReportStatus(server, env.SALES_REPORTS, databaseUrl, tenant);
   // ...and (admins) approving a built report, which sends the event its run waits for.
@@ -131,7 +133,7 @@ export function createServer(tenant: TenantContext): McpServer {
   // that support it: generate_sales_report answers with a task handle, and
   // tasks/get follows it to the finished report (src/tasks/). The three
   // step 13 tools above stay as the fallback for clients that don't.
-  registerGenerateSalesReport(server, env.SALES_REPORTS, databaseUrl, tenant);
+  registerGenerateSalesReport(server, env.SALES_REPORTS, databaseUrl, tenant, confirmations);
   registerReportTasks(server, env.SALES_REPORTS, databaseUrl, tenant);
 
   // Step 15: business events (the Events extension): order.created and
@@ -141,6 +143,13 @@ export function createServer(tenant: TenantContext): McpServer {
   registerEvents(server, databaseUrl, tenant);
   // ...and the same events as a plain tool, for clients without the extension.
   registerListRecentEvents(server, databaseUrl, tenant);
+
+  // Step 20: the company's plan and usage (BILLING.md). The plan and usage
+  // check itself runs at the start of every tool call (src/tools/errors.ts);
+  // these two never count against it. upgrade_plan sends an admin to Stripe
+  // Checkout outside the chat; only Stripe's webhook changes the plan.
+  registerGetMyPlan(server, databaseUrl, tenant);
+  registerUpgradePlan(server, databaseUrl, tenant, confirmations);
 
   return server;
 }

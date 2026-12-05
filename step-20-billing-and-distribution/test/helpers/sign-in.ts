@@ -1,4 +1,5 @@
 import { env, exports } from "cloudflare:workers";
+import { withDb } from "../../src/db/client";
 
 /**
  * Signs a brand-new user in through the real OAuth flow, exactly as Claude or
@@ -28,7 +29,7 @@ export type SignedIn = { token: string; userId: string; orgId: string; email: st
  */
 export const ALL_SCOPES = "openid profile email offline_access stockroom:read stockroom:write stockroom:admin";
 
-export async function signIn(name = "Test User", options: { joinOrgId?: string; chooseOrgId?: string; scope?: string } = {}): Promise<SignedIn> {
+export async function signIn(name = "Test User", options: { joinOrgId?: string; chooseOrgId?: string; scope?: string; plan?: "free" | "pro" | "team" } = {}): Promise<SignedIn> {
   const browser = new Browser();
 
   const registered = await browser.json("/api/auth/oauth2/register", {
@@ -56,6 +57,15 @@ export async function signIn(name = "Test User", options: { joinOrgId?: string; 
   } else {
     const companies = (await browser.json("/api/auth/organization/list")) as unknown as { id: string }[];
     orgId = companies[0]!.id;
+    // Step 20: a new test company is on the Team plan (50,000 calls a month),
+    // so tests about something else never hit the Free plan's limits. Billing
+    // tests ask for { plan: "free" } (no row: a company that never paid).
+    const plan = options.plan ?? "team";
+    if (plan !== "free" && env.TEST_OWNER_DATABASE_URL) {
+      await withDb(env.TEST_OWNER_DATABASE_URL, (db) =>
+        db.query("insert into company_plans (org_id, plan, status, last_event_at) values ($1, $2, 'active', now()) on conflict (org_id) do nothing", [orgId, plan]),
+      );
+    }
   }
 
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));

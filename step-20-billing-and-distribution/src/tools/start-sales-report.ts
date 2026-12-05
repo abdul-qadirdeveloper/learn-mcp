@@ -6,6 +6,11 @@ import { WIDGETS } from "../widgets";
 import { startReport } from "../reports/start";
 import type { TenantContext } from "../tenant";
 import { withErrorHandling } from "./errors";
+import type { ServerContext } from "@modelcontextprotocol/server";
+import { reportCostGate } from "../billing/costs";
+import { giveBackUsage } from "../billing/usage";
+import { periodFor } from "../reports/start";
+import { confirmationInput, splitConfirmation, type Confirmations } from "../security/confirmations";
 
 // The tests (and step 13's) import periodFor from here.
 export { periodFor } from "../reports/start";
@@ -35,7 +40,8 @@ export const yearInput = z
       "Leave it out for the last 12 full months, which is what 'a sales report' usually means.",
   );
 
-const inputSchema = z.object({ year: yearInput });
+// Step 20: plus the two-call confirmation fields, for the cost confirmation of a large report.
+const inputSchema = z.object({ year: yearInput, ...confirmationInput });
 type Input = z.infer<typeof inputSchema>;
 
 export const startedSchema = z.object({
@@ -48,7 +54,7 @@ export const startedSchema = z.object({
 export const checkWithStatusTool = (reportId: string | null) =>
   reportId ? `Call get_report_status with report_id "${reportId}" to follow it` : "Call get_report_status with no report_id to find it";
 
-export function registerStartSalesReport(server: McpServer, workflow: Env["SALES_REPORTS"], databaseUrl: string, tenant: TenantContext): void {
+export function registerStartSalesReport(server: McpServer, workflow: Env["SALES_REPORTS"], databaseUrl: string, tenant: TenantContext, confirmations: Confirmations): void {
   // Step 14, prompt 5: the fallback shows the same TaskStatus widget, so a
   // client without Tasks support (ChatGPT) still gets live progress.
   // Step 16: the token must carry stockroom:write (src/auth/scopes.ts); HTTP 403 otherwise.
@@ -63,7 +69,8 @@ export function registerStartSalesReport(server: McpServer, workflow: Env["SALES
         "Prefer generate_sales_report, which runs the same report as a task the client follows for you; use this one only if the client can't run tasks, or the user wants a report_id to check later. For a quick look at sales, use get_sales_summary instead, which answers at once. " +
         "It answers within seconds with a report_id while the report is built, usually within a minute. Then call get_report_status with that report_id to follow it and, when it is ready, to read its summary. " +
         "A finished report waits for a company admin to approve it before it is published. " +
-        "Each user can build one report at a time: if one is still being built, this says so and gives its report_id. Never call this again just because a report seems slow; check get_report_status instead.",
+        "Each user can build one report at a time: if one is still being built, this says so and gives its report_id. Never call this again just because a report seems slow; check get_report_status instead. " +
+        "A report uses report units from the company's monthly plan (a year is 4); when it uses a large share, the user is asked to confirm by typing RUN; if this answers \"Confirmation needed\", follow its instructions.",
       inputSchema,
       outputSchema: startedSchema,
       // It writes a new report and starts a background run, and never changes
@@ -74,9 +81,23 @@ export function registerStartSalesReport(server: McpServer, workflow: Env["SALES
     },
     withErrorHandling(
       "start_sales_report",
-      async ({ year }: Input) => {
+      async (input: Input, ctx?: ServerContext) => {
+        const { args, answer } = splitConfirmation(input);
+        const { year } = args;
+        // Step 20: the report's cost against the plan: refuse, confirm, then count (src/billing/costs.ts).
+        const period = periodFor(year, new Date());
+        let counted: { units: number; month: string } | null = null;
+        if (period) {
+          const cost = await reportCostGate("start_sales_report", tenant, confirmations, ctx, { args, answer, period });
+          if ("gate" in cost) return cost.gate;
+          counted = cost;
+        }
         const started = await startReport(workflow, databaseUrl, tenant, { year }, checkWithStatusTool);
-        if (!started.ok) return started.error;
+        if (!started.ok) {
+          // Nothing was started (one already running, say), so the units go back.
+          if (counted) await giveBackUsage(tenant, { reportUnits: counted.units }, counted.month);
+          return started.error;
+        }
         return startedResult(started.reportId, started.period);
       },
       { writes: true, scope: SCOPE.write, tenant, checkWith: "get_report_status (with no report_id, to list your recent reports)" },
