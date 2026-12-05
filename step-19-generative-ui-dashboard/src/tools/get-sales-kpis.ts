@@ -43,7 +43,7 @@ export function registerGetSalesKpis(server: McpServer, databaseUrl: string, ten
     {
       title: "Show key sales numbers",
       description:
-        "Show the signed-in company's headline sales numbers for one period as a KPI CARD (in apps that display widgets; others get the same numbers as text): revenue, orders, units and average order value, each with its change in percent against the period before or the same dates a year earlier. Defaults to the last full calendar month against the month before. Use this first when the user asks how the business is doing, how a month went, or to compare two periods. For a trend over many months or top products and customers use get_sales_summary (a CHART); for individual orders use list_orders (a TABLE). Amounts are in US dollars. It only reads data, and only this company's.",
+        "Show the signed-in company's headline sales numbers for one period as a KPI CARD (in apps that display widgets; others get the same numbers as text): revenue, orders, units and average order value, each with its change in percent against the period before or the same dates a year earlier. Defaults to the last full calendar month against the month before. To compare two periods, call it ONCE with the later period as from/to: the earlier period is worked out and compared for you, so never call it again for the earlier one. Use this first when the user asks how the business is doing, how a month went, or to compare two periods. For a trend over many months or top products and customers use get_sales_summary (a CHART); for individual orders use list_orders (a TABLE). Amounts are in US dollars. It only reads data, and only this company's.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -79,6 +79,8 @@ export function registerGetSalesKpis(server: McpServer, databaseUrl: string, ten
         `Units ${kpis.units.value}${change(kpis.units.change_pct)}`,
         `Average order $${kpis.average_order_value.value.toFixed(2)}${change(kpis.average_order_value.change_pct)}`,
         kpis.orders.value === 0 ? "There were no sales in this period." : "",
+        // Step 19 eval (D01): ChatGPT drew its own chart of these numbers next to the card.
+        "The user already sees these numbers, and the change, in the KPI card: answer in a sentence or two and don't draw another chart or table of them.",
       ]
         .filter(Boolean)
         .join("\n");
