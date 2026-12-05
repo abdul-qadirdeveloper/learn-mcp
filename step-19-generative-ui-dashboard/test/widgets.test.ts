@@ -25,6 +25,9 @@ const LINKS: Record<string, string> = {
   // Step 14: progress, then the report, for both ways to start one.
   generate_sales_report: WIDGETS.taskStatus.uri,
   start_sales_report: WIDGETS.taskStatus.uri,
+  // Step 19: the KPI card and the results table.
+  get_sales_kpis: WIDGETS.kpiCard.uri,
+  answer_business_question: WIDGETS.resultsTable.uri,
 };
 
 describe("tool to widget links", () => {

@@ -13,6 +13,7 @@ import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerGetCurrentUser } from "./tools/get-current-user";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
+import { registerGetSalesKpis } from "./tools/get-sales-kpis";
 import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListMyCompanies } from "./tools/list-my-companies";
 import { registerListOrders } from "./tools/list-orders";
@@ -81,6 +82,8 @@ export function createServer(tenant: TenantContext): McpServer {
   // Step 6: paging through orders, and summaries sized for the model's context.
   registerListOrders(server, databaseUrl, tenant);
   registerGetSalesSummary(server, databaseUrl, tenant);
+  // Step 19: headline numbers with their change, as the KPI CARD (DASHBOARD.md).
+  registerGetSalesKpis(server, databaseUrl, tenant);
   // The first tool that writes: one order and its lines, in one transaction.
   registerCreateOrder(server, databaseUrl, tenant);
   // Step 7: per-company settings, in the company's database, cached in KV.

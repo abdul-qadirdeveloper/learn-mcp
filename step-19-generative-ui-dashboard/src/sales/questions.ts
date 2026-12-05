@@ -11,8 +11,19 @@ export type Question = {
   summary: string;
   /** True when the query uses $2, the row limit. */
   usesLimit: boolean;
+  /**
+   * Step 19: what each column of the answer is, in the query's order, so one
+   * results TABLE widget can show every question (names match the SQL aliases).
+   */
+  columns: readonly ResultColumn[];
   sql: string;
 };
+
+/** How a column is shown: text, a count, a plain number, US dollars or a date. */
+export type ColumnKind = "text" | "count" | "number" | "money" | "date";
+export type ResultColumn = { name: string; label: string; kind: ColumnKind };
+
+const col = (name: string, label: string, kind: ColumnKind): ResultColumn => ({ name, label, kind });
 
 // Every query joins on BOTH org_id and the id, and filters on org_id = $1, so
 // it only ever sees one company's rows.
@@ -23,6 +34,7 @@ export const QUESTIONS = {
   revenue_by_category: {
     summary: "Revenue and units sold per product category.",
     usesLimit: false,
+    columns: [col("category", "Category", "text"), col("units", "Units", "count"), col("revenue", "Revenue", "money")],
     sql: `
       select c.name as category,
              sum(oi.quantity)::int                              as units,
@@ -37,6 +49,7 @@ export const QUESTIONS = {
   revenue_by_city: {
     summary: "Revenue, customers and orders per customer city (each customer's current city).",
     usesLimit: true,
+    columns: [col("city", "City", "text"), col("customers", "Customers", "count"), col("orders", "Orders", "count"), col("revenue", "Revenue", "money")],
     sql: `
       select cu.city,
              count(distinct cu.customer_id)::int                as customers,
@@ -53,6 +66,7 @@ export const QUESTIONS = {
   average_order_value: {
     summary: "Number of orders, total revenue, and the average, smallest and largest order total.",
     usesLimit: false,
+    columns: [col("orders", "Orders", "count"), col("revenue", "Revenue", "money"), col("average_order", "Average order", "money"), col("smallest_order", "Smallest order", "money"), col("largest_order", "Largest order", "money")],
     sql: `
       with totals as (
         select oi.order_number, sum(oi.quantity * oi.unit_price) as total
@@ -70,6 +84,7 @@ export const QUESTIONS = {
   customer_order_history: {
     summary: "Each customer's number of orders and first and last order dates, least recent buyers first (useful to spot customers who stopped ordering).",
     usesLimit: true,
+    columns: [col("customer", "Customer", "text"), col("city", "City", "text"), col("orders", "Orders", "count"), col("first_order", "First order", "date"), col("last_order", "Last order", "date")],
     sql: `
       select cu.name as customer, cu.city,
              count(o.order_number)::int              as orders,
@@ -85,6 +100,7 @@ export const QUESTIONS = {
   products_never_sold: {
     summary: "Products in the catalog that have no sales yet.",
     usesLimit: true,
+    columns: [col("product", "Product", "text"), col("category", "Category", "text"), col("list_price", "List price", "money")],
     sql: `
       select p.name as product, c.name as category, p.list_price::float8 as list_price
       from products p
@@ -98,6 +114,7 @@ export const QUESTIONS = {
   price_changes: {
     summary: "Products that were sold at a price different from today's list price, with the lowest and highest price paid.",
     usesLimit: true,
+    columns: [col("product", "Product", "text"), col("list_price", "List price", "money"), col("lowest_paid", "Lowest paid", "money"), col("highest_paid", "Highest paid", "money"), col("lines_at_another_price", "Lines at another price", "count")],
     sql: `
       select p.name as product, p.list_price::float8 as list_price,
              min(oi.unit_price)::float8 as lowest_paid,
@@ -114,6 +131,7 @@ export const QUESTIONS = {
   largest_orders: {
     summary: "The biggest orders by total, with date, customer and number of products.",
     usesLimit: true,
+    columns: [col("order_number", "Order", "text"), col("order_date", "Date", "date"), col("customer", "Customer", "text"), col("products", "Products", "count"), col("total", "Total", "money")],
     sql: `
       select o.order_number, to_char(o.order_date, 'YYYY-MM-DD') as order_date, cu.name as customer,
              count(oi.product_id)::int                           as products,

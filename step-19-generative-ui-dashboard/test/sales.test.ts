@@ -192,6 +192,62 @@ describe.skipIf(!url)("sales tools", () => {
     expect(none).toEqual({ group_by: "customer", groups: [], groups_not_shown: 0, totals: { orders: 0, units: 0, revenue: 0 } });
   });
 
+  // Step 19: get_sales_kpis, the KPI CARD. Its numbers must agree with get_sales_summary's.
+  type Kpi = { value: number; previous: number | null; change_pct: number | null };
+  type Kpis = {
+    period: { from: string; to: string };
+    compared_period: { from: string; to: string } | null;
+    kpis: { revenue: Kpi; orders: Kpi; units: Kpi; average_order_value: Kpi };
+  };
+  const kpis = async (token: string, args: Record<string, unknown>) => (await callTool(token, "get_sales_kpis", args)).result?.structuredContent as Kpis;
+
+  it("get_sales_kpis gives a month's headline numbers and their change against the month before", async () => {
+    const nov = await summarize(seeded.token, { group_by: "month", from: "2026-11-01", to: "2026-11-30" });
+    const oct = await summarize(seeded.token, { group_by: "month", from: "2026-10-01", to: "2026-10-31" });
+    const card = await kpis(seeded.token, { from: "2026-11-01", to: "2026-11-30" });
+
+    expect(card.period).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+    // A calendar month is compared with the whole month before, not "the 30 days before".
+    expect(card.compared_period).toEqual({ from: "2026-10-01", to: "2026-10-31" });
+    expect(card.kpis.revenue.value).toBe(nov.totals.revenue);
+    expect(card.kpis.revenue.previous).toBe(oct.totals.revenue);
+    expect(card.kpis.orders).toMatchObject({ value: nov.totals.orders, previous: oct.totals.orders });
+    expect(card.kpis.units).toMatchObject({ value: nov.totals.units, previous: oct.totals.units });
+    const change = Math.round(((nov.totals.revenue - oct.totals.revenue) / oct.totals.revenue) * 1000) / 10;
+    expect(card.kpis.revenue.change_pct).toBe(change);
+    expect(card.kpis.average_order_value.value).toBe(Math.round((nov.totals.revenue / nov.totals.orders) * 100) / 100);
+  });
+
+  it("get_sales_kpis compares with a year earlier, or not at all, and says when there is nothing before", async () => {
+    // The demo data starts in December 2025, so November 2025 had no sales.
+    const yearly = await kpis(seeded.token, { from: "2026-11-01", to: "2026-11-30", compare_to: "previous_year" });
+    expect(yearly.compared_period).toEqual({ from: "2025-11-01", to: "2025-11-30" });
+    expect(yearly.kpis.revenue).toMatchObject({ previous: 0, change_pct: null });
+
+    const alone = await kpis(seeded.token, { from: "2026-11-01", to: "2026-11-30", compare_to: "none" });
+    expect(alone.compared_period).toBeNull();
+    expect(alone.kpis.orders.previous).toBeNull();
+
+    const half = await callTool(seeded.token, "get_sales_kpis", { from: "2026-11-01" });
+    expect(half.result?.isError).toBe(true);
+    expect(half.result?.content?.[0]?.text).toContain("Give both from and to");
+  });
+
+  it("get_sales_kpis shows another company nothing: all zeros", async () => {
+    const card = await kpis(empty.token, { from: "2025-12-01", to: "2026-11-30" });
+    for (const kpi of Object.values(card.kpis)) expect(kpi.value).toBe(0);
+    const byDefault = await callTool(empty.token, "get_sales_kpis");
+    expect(byDefault.result?.isError).toBeFalsy();
+    expect(byDefault.result?.content?.[0]?.text).toContain("no sales");
+  });
+
+  it("answer_business_question describes its columns, for the results table", async () => {
+    const res = await callTool(seeded.token, "answer_business_question", { question: "revenue_by_category" });
+    const answer = res.result?.structuredContent as { columns: { name: string; kind: string }[]; rows: Record<string, unknown>[] };
+    expect(answer.columns.map((c) => c.name)).toEqual(Object.keys(answer.rows[0]!));
+    expect(answer.columns.find((c) => c.name === "revenue")?.kind).toBe("money");
+  });
+
   // The create_order tests come last: they add orders to the seeded company.
   type Created = { order_number: string; order_date: string; customer: string; items: { product: string; quantity: number; unit_price: number; line_total: number }[]; total: number };
   const createOrder = (token: string, args: Record<string, unknown>) => callTool(token, "create_order", args);

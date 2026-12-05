@@ -160,7 +160,7 @@ async function choiceOnly(tools) {
   // Same name, description and input schema the client sees ($schema dropped:
   // it only names the JSON Schema dialect).
   const defs = tools.map(({ name, description, inputSchema: { $schema, ...input_schema } }) => ({ name, description, input_schema }));
-  // The 29 definitions are the same for every prompt: cache them, so the 30
+  // The 30 definitions are the same for every prompt: cache them, so the 30
   // requests pay full price for them once (book: keep a stable prefix).
   defs.at(-1).cache_control = { type: "ephemeral" };
   return pool(prompts, 4, async (p) => {

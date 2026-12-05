@@ -44,7 +44,7 @@ const TENANT_FIELD = /^(org|organization|company|tenant|user)_?id$/i;
 
 describe("tool contract", () => {
   it("lists every tool the server registers", () => {
-    expect(tools.length).toBeGreaterThanOrEqual(29);
+    expect(tools.length).toBeGreaterThanOrEqual(30);
     expect(new Set(tools.map((t) => t.name)).size).toBe(tools.length);
   });
 
