@@ -1,0 +1,126 @@
+/* The Stockroom widget library's one stylesheet (step 19).
+   Every widget imports this and nothing else for its look, so a KPI card, a
+   chart and a table shown together in one answer read as one dashboard.
+
+   Theming: every colour, font and radius is a --sr-* token. Each token maps
+   onto the host's standard MCP Apps CSS variable (applied by useHostStyles),
+   with a plain fallback, so a widget matches Claude or ChatGPT, in light or
+   dark mode, without any client-specific code. Components never use a raw
+   colour: only these tokens. */
+:root {
+  --sr-bg: var(--color-background-primary, #ffffff);
+  --sr-bg-muted: var(--color-background-secondary, #f4f4f5);
+  --sr-text: var(--color-text-primary, #18181b);
+  --sr-text-muted: var(--color-text-secondary, #52525b);
+  --sr-border: var(--color-border-primary, #e4e4e7);
+  --sr-accent: var(--color-text-info, #2563eb);
+  --sr-good: var(--color-text-success, #15803d);
+  --sr-danger: var(--color-text-danger, #b91c1c);
+  --sr-radius: var(--border-radius-md, 8px);
+  --sr-font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --sr-gap: 12px;
+}
+:root[data-theme="dark"] {
+  --sr-bg: var(--color-background-primary, #18181b);
+  --sr-bg-muted: var(--color-background-secondary, #27272a);
+  --sr-text: var(--color-text-primary, #f4f4f5);
+  --sr-text-muted: var(--color-text-secondary, #a1a1aa);
+  --sr-border: var(--color-border-primary, #3f3f46);
+  --sr-accent: var(--color-text-info, #60a5fa);
+  --sr-good: var(--color-text-success, #4ade80);
+  --sr-danger: var(--color-text-danger, #f87171);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.45 var(--sr-font); color: var(--sr-text); }
+p { margin: 0; }
+.sr-muted { color: var(--sr-text-muted); }
+.sr-error { color: var(--sr-danger); }
+.sr-small { font-size: 12px; }
+.sr-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Card: the frame every widget sits in, with an optional header. */
+.sr-card { background: var(--sr-bg); border: 1px solid var(--sr-border); border-radius: var(--sr-radius); padding: var(--sr-gap);
+  display: grid; gap: var(--sr-gap); }
+.sr-card.flush { padding: 0; gap: 0; overflow: hidden; }
+.sr-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sr-gap); flex-wrap: wrap; }
+.sr-card.flush > .sr-card-head { padding: var(--sr-gap) var(--sr-gap) 0; }
+.sr-card-head h1 { font-size: 15px; font-weight: 600; margin: 0; }
+.sr-card.flush > .sr-notice { margin: 10px var(--sr-gap); }
+
+/* Notice: loading, empty, error and info lines, the same in every widget. */
+.sr-notice { font-size: 13px; }
+.sr-card > .sr-notice:only-child { font-size: 14px; }
+
+/* Stat: one headline number, with its change against an earlier period. */
+.sr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sr-gap); }
+.sr-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--sr-border); border-radius: var(--sr-radius); background: var(--sr-bg-muted); }
+.sr-stat-label { font-size: 12px; color: var(--sr-text-muted); }
+.sr-stat-value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sr-big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sr-change { font-size: 12px; font-variant-numeric: tabular-nums; }
+.sr-change[data-trend="up"] { color: var(--sr-good); }
+.sr-change[data-trend="down"] { color: var(--sr-danger); }
+
+/* Badge: a status pill. */
+.sr-badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--sr-border); white-space: nowrap; }
+.sr-badge[data-tone="busy"], .sr-badge[data-tone="ask"] { color: var(--sr-accent); border-color: var(--sr-accent); }
+.sr-badge[data-tone="ask"] { background: var(--sr-bg-muted); }
+.sr-badge[data-tone="good"] { color: var(--sr-good); border-color: var(--sr-good); }
+.sr-badge[data-tone="bad"] { color: var(--sr-danger); border-color: var(--sr-danger); }
+
+/* Buttons and inputs. */
+button, select, input { font: inherit; }
+.sr-button { border-radius: var(--sr-radius); padding: 6px 12px; cursor: pointer; border: 1px solid var(--sr-border);
+  background: var(--sr-bg-muted); color: var(--sr-text); justify-self: start; }
+.sr-button[data-variant="primary"] { background: var(--sr-accent); color: var(--sr-bg); border-color: var(--sr-accent); font-weight: 600; justify-self: auto; }
+.sr-button[data-variant="icon"] { background: transparent; color: var(--sr-text-muted); padding: 0; }
+.sr-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.sr-link { all: unset; cursor: pointer; color: var(--sr-accent); text-decoration: underline; text-underline-offset: 2px; }
+.sr-field { display: grid; gap: 4px; }
+.sr-field > span, legend { font-weight: 600; font-size: 13px; }
+select, input { color: var(--sr-text); background: var(--sr-bg); border: 1px solid var(--sr-border); border-radius: var(--sr-radius); padding: 6px 8px; min-width: 0; }
+input[type="number"] { text-align: right; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--sr-accent); outline-offset: 1px; }
+
+/* Tabs: a segmented control (switch the chart's grouping). */
+.sr-tabs { display: flex; border: 1px solid var(--sr-border); border-radius: var(--sr-radius); overflow: hidden; }
+.sr-tabs button { font-size: 13px; padding: 5px 10px; border: 0; background: transparent; color: var(--sr-text); cursor: pointer; }
+.sr-tabs button + button { border-left: 1px solid var(--sr-border); }
+.sr-tabs button[aria-pressed="true"] { background: var(--sr-bg-muted); font-weight: 600; }
+.sr-tabs button:disabled { cursor: progress; }
+
+/* DataTable: rows the user reads and checks. */
+.sr-table-scroll { max-height: 420px; overflow: auto; }
+.sr-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sr-table caption { text-align: left; padding: 10px 12px; color: var(--sr-text-muted); font-size: 13px; }
+.sr-table th, .sr-table td { padding: 8px 12px; text-align: left; border-top: 1px solid var(--sr-border); vertical-align: top; }
+.sr-table thead th { position: sticky; top: 0; background: var(--sr-bg-muted); font-weight: 600; font-size: 13px; }
+.sr-table tbody th { font-weight: 500; white-space: nowrap; }
+.sr-table .num { text-align: right; white-space: nowrap; }
+.sr-table .sub { display: block; font-size: 12px; color: var(--sr-text-muted); }
+.sr-card.flush > .sr-button { margin: 10px 12px 12px; }
+
+/* Charts: columns over time, ranked bars, and a progress bar. */
+.sr-columns { width: 100%; height: auto; display: block; }
+.sr-columns .bar { fill: var(--sr-accent); }
+.sr-columns .axis { stroke: var(--sr-border); }
+.sr-columns .tick { fill: var(--sr-text-muted); font-size: 11px; }
+.sr-ranked { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sr-ranked .row { display: flex; justify-content: space-between; gap: 12px; }
+.sr-ranked .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-track { height: 6px; background: var(--sr-bg-muted); border-radius: 3px; margin-top: 3px; overflow: hidden; }
+.sr-fill { height: 100%; background: var(--sr-accent); border-radius: 3px; min-width: 2px; transition: width 0.4s ease; }
+.sr-progress { display: grid; gap: 4px; }
+.sr-progress .sr-track { height: 8px; border-radius: 4px; }
+/* No total yet: a slow pulse instead of a made-up percentage. */
+.sr-fill.unknown { width: 30%; animation: sr-pulse 1.4s ease-in-out infinite alternate; }
+@keyframes sr-pulse { from { opacity: 0.35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sr-fill { transition: none; } .sr-fill.unknown { animation: none; } }
+.sr-section h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.sr-columns-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+
+/* Actions: a row of buttons under a widget's content (Stockroom Inventory). */
+.sr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sr-actions:empty { display: none; }
+.sr-card.flush > .sr-actions { padding: 0 var(--sr-gap) var(--sr-gap); }

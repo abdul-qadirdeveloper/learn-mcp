@@ -1,0 +1,9 @@
+/* Only the card's own layout; the look comes from shared/base.css. */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 0; }
+.facts div { display: grid; gap: 2px; }
+.facts dt { font-size: 12px; color: var(--sr-text-muted); }
+.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.notes { white-space: pre-wrap; border-left: 3px solid var(--sr-border); padding-left: 8px; }
+.confirm { display: grid; gap: 8px; border: 1px solid var(--sr-border); border-radius: var(--sr-radius); padding: var(--sr-gap); }
+.confirm-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.confirm-row input { flex: 1 1 140px; }
