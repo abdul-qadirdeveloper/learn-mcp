@@ -26,6 +26,34 @@ Ask, listen, and write their words, not a summary of what I hoped to hear. Ask "
 | 13 | What would stop you from using something like this (price, trust, staff, data)? | |
 | 14 | What do you pay today for software or time spent on stock, roughly a month? | |
 
+<details>
+<summary><b>Example answers (a made-up café supplier, for practice only: delete this block once the real interview is in the table above)</b></summary>
+
+These show the kind of answer worth writing down: specific, in the speaker's words, about something that really happened. They are invented. They are not evidence and must not be graded as the client's answers.
+
+*"Rafiq, owner of Corner Bean Supplies, sells coffee, milk, cups and syrups to 30 cafés, 4 staff."*
+
+| # | Example answer |
+| --- | --- |
+| 1 | "There's a Google Sheet my son set up. Honestly, it's right maybe on Mondays, after Bilal counts the shelves. By Thursday nobody trusts it, so I walk to the back and look." |
+| 2 | "Three weeks ago we ran out of 12 oz cups on a Friday. Two cafés had to buy from the cash-and-carry and one of them said they'd look at another supplier. I'd say that cost me a good customer, maybe 400 dollars a month." |
+| 3 | "Me, mostly. When I see a shelf looking empty I message the supplier. How much? Whatever we ordered last time, unless it's December." |
+| 4 | "WhatsApp for the roaster, email for PackRight, and the dairy has a portal I keep forgetting the password to." |
+| 5 | "Bilal can order anything small, cups, napkins. Anything over about a thousand dollars I want to see first. But that's not written anywhere, he just knows." |
+| 6 | "I find out when a café calls asking where their milk is. Then I scroll WhatsApp to see if I even ordered it. Nobody chases it unless it's urgent." |
+| 7 | "Yes. Last month Bilal and I both ordered vanilla syrup on the same day. We still have twelve bottles in the back." |
+| 8 | "Whoever's there signs the driver's paper. Sometimes someone updates the sheet, usually not." |
+| 9 | "I use ChatGPT on my phone for emails. Bilal uses it too. The others, no." |
+| 10 | "About 60 products, maybe 8 suppliers. One warehouse, just the one." |
+| 11 | "We tried an inventory app two years ago. Too many screens, the staff never opened it, and it wanted barcodes on everything." |
+| 12 | "I'd know on Monday morning what to order without walking the shelves, and I'd stop paying twice for things." |
+| 13 | "If the staff have to learn a new app, it won't happen. And I don't want my supplier prices visible to anyone else." |
+| 14 | "Nothing for software. Maybe four or five hours a week of my time and Bilal's on counting and chasing." |
+
+**Example of "What I learned":** the biggest pain is not knowing what's in stock mid-week, which leads to stockouts and double orders. They don't need barcodes or several locations. The surprise was that the approval rule already exists, just unwritten. Fit: good, because they already use ChatGPT and want no new app.
+
+</details>
+
 **What I learned (my words, after the interview):**
 
 - The biggest pain: `________`
