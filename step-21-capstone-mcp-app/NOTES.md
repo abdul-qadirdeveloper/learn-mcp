@@ -281,10 +281,10 @@ Before the demo, reset the sample data (`npm run db:seed -- --org=<id> --set=a -
 
 ## Which service I would sell first
 
-(After reading "Sell the work, not the software" and the three pages after it: a short paragraph in my own words on which service I would sell first, to whom, and at what price per result.)
+I would sell "reorder done for you" to small distributors and corner shops, like Corner Bean Supplies, that still track stock in a notebook or spreadsheet. The result I sell isn't the software. It's a checked purchase order, ready to approve, for every product that falls below its reorder level, plus a reminder when a delivery is late. I would charge $5 per approved purchase order, with a minimum of $39 a month and $300 for onboarding, where I set up their company, load their products and suppliers, and train one manager. The owner pays only when the work saves them time, and the price is easy to compare with the cost of running out of stock or over-ordering.
 
 ## Reflection
 
-- **What I learned:** I learned how to take a real business brief and build a complete, multi-tenant MCP app using only the core stack and the specific extras a client actually needs, rather than throwing in every technology just to show off.
-- **What was hard, and how I got past it:** Keeping every company's data strictly isolated across shared tables, cache, and tools—while planning fallbacks for extensions like Skills or Tasks that some clients don't support yet—was tough, so I enforced company-level scoping on every query and built plain-tool fallbacks.
-- **What I will learn next on my own:** Next, I will learn how to evaluate connector accuracy at scale in production and explore how to package and price custom MCP solutions for different business workflows.
+- **What I learned:** I learned how to take a real business brief and build a complete, multi-tenant MCP app using only the core stack and the exact extras the client actually needs—using a Durable Object for consistent purchase-order drafts, a Workflow for multi-step approvals, and intent-driven widgets—rather than adding unused technologies.
+- **What was hard, and how I got past it:** Keeping every company's data strictly isolated across shared Neon tables, Durable Objects, and Workflows—while making sure the right widget renders reliably in both Claude and ChatGPT—was tough, so I enforced company-level scoping on every query and state key and tested prompts across both clients.
+- **What I will learn next on your own:** Next, I will learn how to monitor and trace connector behavior in live production and explore how to package and price custom MCP solutions for different business workflows.
