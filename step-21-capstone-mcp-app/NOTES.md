@@ -285,6 +285,6 @@ Before the demo, reset the sample data (`npm run db:seed -- --org=<id> --set=a -
 
 ## Reflection
 
-- **What I learned:** 
-- **What was hard, and how I got past it:** 
-- **What I will learn next on my own:** 
+- **What I learned:** I learned how to take a real business brief and build a complete, multi-tenant MCP app using only the core stack and the specific extras a client actually needs, rather than throwing in every technology just to show off.
+- **What was hard, and how I got past it:** Keeping every company's data strictly isolated across shared tables, cache, and tools—while planning fallbacks for extensions like Skills or Tasks that some clients don't support yet—was tough, so I enforced company-level scoping on every query and built plain-tool fallbacks.
+- **What I will learn next on my own:** Next, I will learn how to evaluate connector accuracy at scale in production and explore how to package and price custom MCP solutions for different business workflows.
