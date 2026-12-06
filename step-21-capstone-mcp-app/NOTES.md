@@ -273,3 +273,18 @@ Before the demo, reset the sample data (`npm run db:seed -- --org=<id> --set=a -
 - A flat price per company is easy to invoice and to explain; the per-user rate limits keep heavy use from changing the cost much.
 - The onboarding fee is separate because loading a catalog is real work that happens once, and it filters out customers who won't use it.
 - Before settling, compare two or three inventory tools small businesses use today. I haven't checked their prices, so do this in CLIENT.md with the customer's own comparison.
+
+## Links
+
+- Project defence video (up to ten minutes: it works, one tool end to end, one tenant-isolation decision, one change I made): `________`
+- Demo video (up to three minutes, following the demo script above): `________`
+
+## Which service I would sell first
+
+(After reading "Sell the work, not the software" and the three pages after it: a short paragraph in my own words on which service I would sell first, to whom, and at what price per result.)
+
+## Reflection
+
+- **What I learned:** 
+- **What was hard, and how I got past it:** 
+- **What I will learn next on my own:** 
